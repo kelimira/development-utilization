@@ -45,6 +45,10 @@ describe('fixture mode', () => {
     expect(full.individuals).toHaveLength(4);
     const rm = (await app.inject({ url: `/api/roadmap?team=${team.id}`, headers: { cookie } })).json();
     expect(rm.groups.length).toBeGreaterThan(0);
+    expect(rm.sync.stale).toBe(false);
+    const future = (await app.inject({ url: `/api/weeks?team=${team.id}&weekOf=2027-03-01`, headers: { cookie } })).json();
+    expect(future.sync.stale).toBe(false);
+    expect(future.developers[0].lastWeek.metrics.throughput).toBe(0);
     const statuses = new Set(rm.groups.flatMap((g: { bars: { status: string }[] }) => g.bars.map((b) => b.status)));
     expect(statuses.has('on-track')).toBe(true);
   });

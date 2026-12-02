@@ -127,7 +127,8 @@ test('roadmap gantt', async ({ page }) => {
   await nav(page, 'Roadmap').click();
   const g = page.getByTestId('gantt');
   await expect(g).toBeVisible();
-  await expect(g.getByText('On track').first()).toBeVisible();
+  await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
+  for (const status of ['Done', 'On track', 'At risk', 'Unscheduled']) await expect(g.getByText(status, { exact: true }).first()).toBeVisible();
   await noAxe(page);
   await g.screenshot({ path: shot('roadmap') });
 });

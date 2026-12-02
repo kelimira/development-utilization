@@ -16,7 +16,7 @@ export default defineConfig({
   globalSetup: './global-setup.ts',
   use: { baseURL: 'http://127.0.0.1:3100', viewport: { width: 1280, height: 900 } },
   webServer: [
-    { command: 'npm run start -w server', cwd: '..', url: 'http://127.0.0.1:3100/healthz', env: { ...env, PORT: '3100', DB_PATH: join(dir, 'main.db') }, reuseExistingServer: false },
-    { command: 'npm run start -w server', cwd: '..', url: 'http://127.0.0.1:3101/healthz', env: { ...env, PORT: '3101', DB_PATH: join(dir, 'empty.db'), SEED_DEMO_TEAMS: '0' }, reuseExistingServer: false },
+    { command: 'node --import tsx src/index.ts', cwd: '../server', gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 }, url: 'http://127.0.0.1:3100/healthz', env: { ...env, PORT: '3100', DB_PATH: join(dir, 'main.db') }, reuseExistingServer: false },
+    { command: 'node --import tsx src/index.ts', cwd: '../server', gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 }, url: 'http://127.0.0.1:3101/healthz', env: { ...env, PORT: '3101', DB_PATH: join(dir, 'empty.db'), SEED_DEMO_TEAMS: '0' }, reuseExistingServer: false },
   ],
 });

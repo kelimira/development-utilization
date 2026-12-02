@@ -26,10 +26,11 @@ export function buildRoadmap(
   const groups = new Map<string, RoadmapGroup>();
   for (const item of items) {
     const g = groupOf(item);
-    const done = completionAt(item) != null;
-    const finish = done ? (completionAt(item) as string).slice(0, 10) : forecastFinish(item, samplesFor(item), today).date;
-    const hasSignal = done || item.targetDate != null || item.milestone?.dueOn != null || item.state === 'open';
-    const status = barStatus(done, finish, g.dueOn, hasSignal);
+    const completed = completionAt(item);
+    const own = forecastFinish({ ...item, milestone: undefined }, samplesFor(item), today);
+    const finish = completed ? completed.slice(0, 10) : own.date;
+    const hasSignal = completed != null || own.confidence !== 'low' || own.source === 'target-field' || item.milestone != null;
+    const status = barStatus(completed != null, finish, g.dueOn, hasSignal);
     const bar: RoadmapBar = { id: item.id, title: item.title, url: item.url, start: item.createdAt.slice(0, 10), finish: hasSignal ? finish : null, status };
     const id = `${g.kind}:${g.key}`;
     const cur = groups.get(id);

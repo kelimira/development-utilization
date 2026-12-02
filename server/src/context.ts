@@ -23,9 +23,11 @@ function fresh(ctx: Ctx, key: string, fetchedAt: string | undefined): boolean {
   return age < (closed ? CLOSED_TTL_MS : LIVE_TTL_MS);
 }
 
+/** Weeks that have not started yet cannot have synced data, so they never make a view stale. */
 export function staleKeys(ctx: Ctx, login: string, keys: string[]): string[] {
   const cov = ctx.store.coverage(login);
-  return keys.filter((k) => !fresh(ctx, k, cov.get(k)));
+  const current = isoDate(weekStart(ctx.now()));
+  return keys.filter((k) => (k === 'open' || k <= current) && !fresh(ctx, k, cov.get(k)));
 }
 
 export function envelope(ctx: Ctx, teamId: string, logins: string[], keys: string[]): Envelope {

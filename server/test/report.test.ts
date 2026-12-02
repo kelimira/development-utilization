@@ -35,7 +35,7 @@ describe('buildReport', () => {
 describe('buildRoadmap', () => {
   const today = new Date('2026-12-02T00:00:00Z');
   const open = (id: string, over = {}) => pr({ id, state: 'open', mergedAt: undefined, events: [], ...over });
-  const samples = () => ({ own: [1, 2, 3], team: [] });
+  const samples = () => ({ own: [1, 2, 3, 4, 5, 6], team: [] });
   const rm = buildRoadmap(
     [
       open('m1', { milestone: { title: 'GA', dueOn: '2026-12-04' }, createdAt: '2026-11-10T00:00:00Z' }),
@@ -60,8 +60,16 @@ describe('buildRoadmap', () => {
     expect(g('billing')?.status).toBe('on-track');
     expect(g('GA')?.start).toBe('2026-11-10');
   });
-  it('marks closed-unmerged PRs without a completion date as unscheduled', () => {
-    const r = buildRoadmap([pr({ id: 'x', state: 'closed', mergedAt: undefined, closedAt: '2026-11-25T00:00:00Z', events: [] })], samples, today, today, 12, today);
-    expect(r.groups[0]?.bars[0]?.status).toBe('unscheduled');
+  it('marks open work with no date and too little history as unscheduled, and a bare target date as scheduled', () => {
+    const few = () => ({ own: [1, 2], team: [] });
+    const r = buildRoadmap([open('x')], few, today, today, 12, today);
+    expect(r.groups[0]?.bars[0]).toMatchObject({ status: 'unscheduled' });
+    const t = buildRoadmap([open('y', { targetDate: '2026-12-20' })], few, today, today, 12, today);
+    expect(t.groups[0]?.bars[0]?.status).toBe('on-track');
+  });
+  it('flags at risk when the forecast passes the milestone due date', () => {
+    const slow = () => ({ own: [9, 9, 9, 9, 9, 9], team: [] });
+    const r = buildRoadmap([open('z', { milestone: { title: 'M', dueOn: '2026-12-04' } })], slow, today, today, 12, today);
+    expect(r.groups[0]?.status).toBe('at-risk');
   });
 });

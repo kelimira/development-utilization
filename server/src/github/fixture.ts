@@ -42,6 +42,11 @@ function prng(seed: number): () => number {
 
 const pick = <T>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)] as T;
 const at = (day: Date, hour: number): string => new Date(day.getTime() + hour * 3_600_000).toISOString();
+const weekdayMs = (ms: number): number => {
+  let t = ms;
+  while ([0, 6].includes(new Date(t).getUTCDay())) t -= 86_400_000;
+  return t;
+};
 
 function titleFor(r: () => number, type: 'feature' | 'bug' | 'chore'): { title: string; labels: string[] } {
   const feature = ['Add export scheduling', 'Support SSO group mapping', 'Redesign onboarding checklist', 'Add usage dashboard', 'Introduce audit log filters', 'Stream large report downloads'];
@@ -95,8 +100,9 @@ export class FixtureSource implements GitHubSource {
     const r = prng(hash(`${login}:${isoDate(w)}`));
     const out: WorkItem[] = [];
     const idx = ALL_LOGINS.indexOf(login);
-    const volume = login === 'dennis-r' ? 0.5 : login === 'ada-l' ? 1.3 : 1;
-    const prs = Math.round((2 + r() * 3) * volume);
+    const volume = login === 'dennis-r' ? 0.5 : login === 'margaret-h' ? 0.4 : login === 'ada-l' ? 1.3 : 1;
+    const thin = login === 'margaret-h' && w < addWeeks(weekStart(this.now()), -1);
+    const prs = thin ? 0 : Math.round((2 + r() * 3) * volume);
     const peers = ALL_LOGINS.filter((l) => l !== login);
     const base = (idx + 1) * 10_000 + Math.floor((w.getTime() / 604_800_000) % 1000) * 20;
     for (let i = 0; i < prs; i++) {
@@ -105,11 +111,11 @@ export class FixtureSource implements GitHubSource {
       const { title, labels } = titleFor(r, type);
       const merged = addDays(w, Math.floor(r() * 5));
       const cycle = 0.4 + r() * (type === 'bug' ? 2 : 6);
-      const createdMs = merged.getTime() + 15 * 3_600_000 - cycle * 86_400_000;
+      const createdMs = weekdayMs(merged.getTime() + 15 * 3_600_000 - cycle * 86_400_000);
       const createdAt = new Date(createdMs).toISOString();
       const mergedAt = at(merged, 15);
       const reviewer = pick(r, peers);
-      const firstReviewAt = new Date(Math.min(createdMs + (1 + r() * 20) * 3_600_000, merged.getTime() + 14 * 3_600_000)).toISOString();
+      const firstReviewAt = new Date(weekdayMs(Math.min(createdMs + (1 + r() * 20) * 3_600_000, merged.getTime() + 14 * 3_600_000))).toISOString();
       const ms = r() < 0.3 ? pick(r, MILESTONES) : undefined;
       out.push(
         item({
@@ -135,7 +141,7 @@ export class FixtureSource implements GitHubSource {
     }
     const reviews = 1 + Math.floor(r() * 3);
     for (let i = 0; i < reviews; i++) {
-      const author = pick(r, peers);
+      const author = pick(r, peers.filter((p) => p !== 'margaret-h'));
       const day = addDays(w, Math.floor(r() * 5));
       const createdAt = at(day, 8);
       const reviewAt = at(day, 11 + Math.floor(r() * 5));
@@ -206,7 +212,8 @@ export class FixtureSource implements GitHubSource {
     const horizon = addWeeks(weekStart(this.now()), -13);
     const items = weekStarts(from, to)
       .filter((w) => w >= horizon && w <= this.now())
-      .flatMap((w) => this.week(login, w));
+      .flatMap((w) => this.week(login, w))
+      .filter((i) => [i.mergedAt, i.closedAt, i.createdAt].every((t) => t === undefined || Date.parse(t) <= this.now().getTime()));
     return { items: [...new Map(items.map((i) => [i.id, i])).values()], truncated: false };
   }
 
@@ -236,7 +243,7 @@ export class FixtureSource implements GitHubSource {
         events: [{ at: createdAt, actor: login, type: 'authored' }],
         ...(i === 0 ? { projectStatus: 'in_progress' } : {}),
         ...(i === 1 ? { hasOpenLinkedPr: true, draft: true } : {}),
-        ...(i === 2 ? { targetDate: isoDate(addDays(now, 9)) } : {}),
+        ...(i === 2 ? { targetDate: isoDate(addDays(now, 9)), milestone: MILESTONES[1] as { title: string; dueOn: string } } : {}),
         ...(i === 3 ? { milestone: MILESTONES[i % 2] as { title: string; dueOn: string } } : {}),
       });
     });

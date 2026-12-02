@@ -22,7 +22,7 @@ export function RoadmapGantt({ roadmap }: { roadmap: Roadmap }): ReactNode {
             <span className="gantt-bar" data-status={g.status} style={place(g.start, g.finish)} />
           </div>
           <details>
-            <summary>{g.bars.length} items</summary>
+            <summary>{g.bars.length === 1 ? "1 item" : `${g.bars.length} items`}</summary>
             <ul className="plain-list">
               {g.bars.map((b) => (
                 <li key={b.id} className="plan-row">
