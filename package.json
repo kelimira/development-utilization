@@ -1,0 +1,19 @@
+{
+  "name": "dev-utilization",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "workspaces": ["shared", "server", "web"],
+  "scripts": {
+    "build": "npm run build -w web",
+    "typecheck": "tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p web --noEmit",
+    "test": "npm test -w server && npm test -w web",
+    "hash-password": "npm run hash-password -w server --silent --",
+    "dev:fixture": "DATA_SOURCE=fixture npm run dev -w server"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@axe-core/playwright": "^4.10.0",
+    "typescript": "^5.6.3"
+  }
+}
