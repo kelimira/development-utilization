@@ -13,11 +13,11 @@ const shift = (iso: string, weeks: number): string => new Date(dayMs(iso) + week
 
 const mondayOf = (d: Date): string => new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
 
-export function WeekPage({ team, goTeams }: { team: string | null; goTeams: () => void }): ReactNode {
+export function WeekPage({ team, today, goTeams }: { team: string | null; today: string; goTeams: () => void }): ReactNode {
   const [weekOf, setWeekOf] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const q = useApi<WeekView>(team ? `/api/weeks?team=${encodeURIComponent(team)}${weekOf ? `&weekOf=${weekOf}` : ''}` : null);
-  const currentWeek = mondayOf(new Date())
+  const currentWeek = mondayOf(new Date(dayMs(today)))
   const sync = useSync(team, q.reload, weekOf ? shift(weekOf, -1) : undefined, weekOf ?? undefined);
   if (!team) return <EmptyState title="No team selected" body="Create a team of developers to see what they did last week and plan for this week." action="Create a team" onAction={goTeams} />;
   if (q.status === 'loading') return <Loading label="Loading the week" />;

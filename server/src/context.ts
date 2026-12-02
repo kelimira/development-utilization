@@ -33,8 +33,11 @@ export function staleKeys(ctx: Ctx, login: string, keys: string[]): string[] {
 export function envelope(ctx: Ctx, teamId: string, logins: string[], keys: string[]): Envelope {
   let last: string | null = null;
   let stale = false;
+  const missing: { login: string; reason: string }[] = [];
   for (const l of logins) {
     const cov = ctx.store.coverage(l);
+    const gaps = keys.filter((k) => k !== 'open' && k <= isoDate(weekStart(ctx.now())) && !cov.has(k)).length;
+    if (gaps > 0) missing.push({ login: l, reason: `No synced data for ${gaps} week(s) in this range` });
     for (const t of cov.values()) if (last === null || t > last) last = t;
     if (staleKeys(ctx, l, keys).length > 0) stale = true;
   }
@@ -43,7 +46,7 @@ export function envelope(ctx: Ctx, teamId: string, logins: string[], keys: strin
   const running = ctx.registry.runningFor(teamId);
   return {
     sync: { lastSyncedAt: last, stale, ...(running ? { runningRunId: running } : {}) },
-    warnings: run?.warnings ?? [],
+    warnings: [...(run?.warnings ?? []), ...missing],
     truncated: run?.truncated ?? false,
   };
 }

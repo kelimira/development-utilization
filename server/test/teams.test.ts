@@ -83,4 +83,15 @@ describe('team logins', () => {
     store.saveSlice('ada', ['open'], [], new Date());
     expect(store.itemsFor(['ada'])).toHaveLength(0);
   });
+  it('closes open authored PRs missing from the open backlog and keeps history on unassigned issues', async () => {
+    const { pr: mk } = await import('./helpers.js');
+    const { store } = app.ctx;
+    const openPr = mk({ id: 'o/r#10', state: 'open', author: 'ada', assignees: [], mergedAt: undefined, events: [] });
+    const issue = mk({ id: 'o/r#11', kind: 'issue', state: 'open', author: 'z', assignees: ['ada'], mergedAt: undefined, events: [{ at: '2026-11-24T10:00:00Z', actor: 'ada', type: 'closed' }] });
+    store.saveSlice('ada', ['2026-11-23'], [openPr, issue], new Date());
+    store.saveSlice('ada', ['open'], [], new Date());
+    const items = store.itemsFor(['ada']);
+    expect(items.find((i) => i.id === 'o/r#10')?.state).toBe('closed');
+    expect(items.map((i) => i.id)).toContain('o/r#11');
+  });
 });

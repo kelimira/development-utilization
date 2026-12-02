@@ -69,7 +69,7 @@ function Shell({ today, onSignOut }: { today: string; onSignOut: () => void }): 
       <main>
         {teams.status === 'loading' && <Loading label="Loading teams" />}
         {teams.status === 'error' && <ErrorState message="Teams could not be loaded." onRetry={teams.reload} />}
-        {teams.status === 'ready' && tab === 'week' && <WeekPage key={active ?? 'none'} team={active} goTeams={goTeams} />}
+        {teams.status === 'ready' && tab === 'week' && <WeekPage key={active ?? 'none'} team={active} today={today} goTeams={goTeams} />}
         {teams.status === 'ready' && tab === 'teams' && <TeamsPage teams={list} onChanged={changed} />}
         {teams.status === 'ready' && tab === 'reports' && <ReportsPage key={active ?? 'none'} team={active} today={today} goTeams={goTeams} />}
         {teams.status === 'ready' && tab === 'roadmap' && (

@@ -21,11 +21,16 @@ export function ItemLink({ item }: { item: WorkItem }): ReactNode {
 
 export function FinishPill({ f }: { f: ExpectedFinish }): ReactNode {
   const tone = f.confidence === 'low' ? 'warning' : f.source === 'forecast' ? 'status-info' : 'success';
-  const range = f.p85 && f.p85 !== f.date ? ` to ${f.p85.slice(5)}` : '';
   return (
     <Pill tone={tone} size="sm" title={`Source: ${f.source}. Confidence: ${f.confidence}.`}>
       <Timestamp value={dayMs(f.date)} mode="day" tz="UTC" />
-      {range} ({f.source}, {f.confidence} confidence)
+      {f.p85 && f.p85 !== f.date && (
+        <>
+          {' to '}
+          <Timestamp value={dayMs(f.p85)} mode="day" tz="UTC" />
+        </>
+      )}{' '}
+      ({f.source}, {f.confidence} confidence)
     </Pill>
   );
 }

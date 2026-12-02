@@ -9,7 +9,7 @@ export function SyncBanner({ envelope, running, failed, onSync }: Props): ReactN
   if (!sync.stale && !running && !failed && warnings.length === 0 && !truncated) return null;
   return (
     <div data-testid="sync-banner">
-    <SectionCard as="h2" tone={failed ? 'danger' : 'warning'} density="compact" aria-label="Sync status" actions={
+    <SectionCard as="h2" title="Sync status" tone={failed ? 'danger' : 'warning'} density="compact" aria-label="Sync status" actions={
       <PrimaryCta size="sm" disabled={running || Boolean(sync.runningRunId)} onClick={onSync}>
         {running || sync.runningRunId ? 'Syncing from GitHub' : 'Sync now'}
       </PrimaryCta>

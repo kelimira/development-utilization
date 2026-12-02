@@ -69,18 +69,31 @@ export function syncRoutes(app: FastifyInstance, ctx: Ctx): void {
     const now = ctx.now();
     const end = addWeeks(weekStart(now), 1);
     const defaultFrom = weekStart(addDays(now, -90));
-    const reqFrom = body.from ? weekStart(parseDate(body.from)) : defaultFrom;
-    const reqTo = body.to ? addDays(parseDate(body.to), 1) : end;
+    const MAX_SPAN = (2 * 366 + 7) * 86_400_000;
+    // A missing bound is derived from the given one so a single-bound request stays valid.
+    const given = body.to ? addDays(parseDate(body.to), 1) : undefined;
+    const reqFrom = body.from ? weekStart(parseDate(body.from)) : given ? weekStart(addDays(given, -90)) : defaultFrom;
+    const reqTo = given ?? new Date(Math.min(end.getTime(), reqFrom.getTime() + MAX_SPAN));
     // Validate the request itself, before coalescing, so an in-flight run never masks a bad payload.
-    if (reqTo <= reqFrom || reqTo.getTime() - reqFrom.getTime() > (2 * 366 + 7) * 86_400_000) return reply.code(400).send({ error: 'Invalid request' });
+    if (reqTo <= reqFrom || reqTo.getTime() - reqFrom.getTime() > MAX_SPAN) return reply.code(400).send({ error: 'Invalid request' });
     const existing = ctx.registry.runningFor(team.id);
     reply.header('Retry-After', '2').code(202);
-    // shortcut: a run already in flight is joined as-is and is not widened, upgrade by queueing a follow-up run.
-    if (existing) return { runId: existing };
+    if (existing) {
+      // Join the in-flight run and queue a follow-up covering the widest requested range.
+      ctx.registry.widen(team.id, reqFrom, reqTo);
+      return { runId: existing };
+    }
     const logins = team.members.map((m) => m.login).filter((l) => !isBot(l));
-    const runId = ctx.store.startRun(team.id, now);
-    ctx.registry.start(runId, team.id, (signal) => runSync(ctx, runId, logins, reqFrom, reqTo, signal, { from: defaultFrom, to: end }));
-    return { runId };
+    const launch = (from: Date, to: Date): string => {
+      const runId = ctx.store.startRun(team.id, ctx.now());
+      ctx.registry.start(runId, team.id, async (signal) => {
+        await runSync(ctx, runId, logins, from, to, signal, { from: defaultFrom, to: end });
+        const next = signal.aborted ? undefined : ctx.registry.takeWidened(team.id);
+        if (next) launch(next.from, next.to);
+      });
+      return runId;
+    };
+    return { runId: launch(reqFrom, reqTo) };
   });
 
   app.get('/api/sync/:runId', async (req, reply) => {

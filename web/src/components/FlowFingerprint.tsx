@@ -1,5 +1,7 @@
+import { Timestamp } from '@elastio/pursuit-ui';
 import type { Day } from '@dev-util/shared';
 import type { ReactNode } from 'react';
+import { dayMs } from '../units';
 
 const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const LABEL = { ship: 'shipped', review: 'reviewed', build: 'building', idle: 'idle' } as const;
@@ -31,7 +33,7 @@ export function FingerprintHistory({ weeks }: { weeks: Day[][] }): ReactNode {
     <div className="fp-history" data-testid="fingerprint-history">
       {weeks.map((w) => (
         <div key={w[0]?.day} className="fp-history-row">
-          <span className="muted fp-history-label">{w[0]?.day}</span>
+          <span className="muted fp-history-label">{w[0] && <Timestamp value={dayMs(w[0].day)} mode="day" tz="UTC" />}</span>
           <FlowFingerprint days={w} label={`Week of ${w[0]?.day}`} />
         </div>
       ))}

@@ -2,11 +2,13 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { STATE } from './global-setup';
 import { PASSWORD } from './playwright.config';
 
-mkdirSync('screenshots', { recursive: true });
-const shot = (name: string): string => `screenshots/${name}.png`;
+const shotDir = fileURLToPath(new URL('./screenshots', import.meta.url));
+mkdirSync(shotDir, { recursive: true });
+const shot = (name: string): string => `${shotDir}/${name}.png`;
 const external: string[] = [];
 const consoleErrors: string[] = [];
 const isLocal = (url: URL): boolean => ['127.0.0.1', 'localhost'].includes(url.hostname);
@@ -56,6 +58,8 @@ test('week view, drawer and fingerprint', async ({ page }) => {
   const table = page.getByTestId('week-table');
   await expect(table).toBeVisible();
   await expect(page.getByText('Weeks run Mon-Sun UTC')).toBeVisible();
+  // Browser runs in America/New_York: the Monday must still render as its UTC date.
+  await expect(page.getByText(/Week of\s*Nov 30/)).toBeVisible();
   await expect(table.getByText('feature').first()).toBeVisible();
   await expect(table.getByText('bug').first()).toBeVisible();
   await noAxe(page);
@@ -112,6 +116,8 @@ test('report, manager detail, print and exports', async ({ page }) => {
   await nav(page, 'Reports').click();
   const report = page.getByTestId('report');
   await expect(report).toBeVisible();
+  await expect(page.getByText(/Sep 7/).first()).toBeVisible();
+  await expect(page.getByText(/Nov 29/).first()).toBeVisible();
   await expect(page.getByTestId('individuals')).toHaveCount(0);
   await noAxe(page);
   await report.screenshot({ path: shot('report') });
@@ -160,7 +166,8 @@ test('stale sync banner triggers a sync', async ({ page }) => {
   await banner.screenshot({ path: shot('stale-sync') });
   const post = page.waitForRequest((q) => q.url().endsWith('/api/sync') && q.method() === 'POST');
   await page.getByRole('button', { name: 'Sync now' }).click();
-  await post;
+  const body = (await post).postDataJSON() as Record<string, unknown>;
+  expect(body.team).toBeTruthy();
 });
 
 test('mobile 390px layout has no horizontal overflow or a11y violations', async ({ page }) => {

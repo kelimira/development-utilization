@@ -14,7 +14,7 @@ export default defineConfig({
   testMatch: 'ui.spec.ts',
   workers: 1,
   globalSetup: './global-setup.ts',
-  use: { baseURL: 'http://127.0.0.1:3100', viewport: { width: 1280, height: 900 } },
+  use: { baseURL: 'http://127.0.0.1:3100', viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' },
   webServer: [
     { command: 'node --import tsx src/index.ts', cwd: '../server', gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 }, url: 'http://127.0.0.1:3100/healthz', env: { ...env, PORT: '3100', DB_PATH: join(dir, 'main.db') }, reuseExistingServer: false },
     { command: 'node --import tsx src/index.ts', cwd: '../server', gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 }, url: 'http://127.0.0.1:3101/healthz', env: { ...env, PORT: '3101', DB_PATH: join(dir, 'empty.db'), SEED_DEMO_TEAMS: '0' }, reuseExistingServer: false },

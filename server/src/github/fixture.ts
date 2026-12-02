@@ -187,8 +187,9 @@ export class FixtureSource implements GitHubSource {
         }),
       );
     }
-    if (login === 'grace-h' && w.getUTCDate() % 2 === 0) {
+    if (login === 'grace-h' && Math.floor(w.getTime() / 604_800_000) % 2 === 0) {
       const sat = at(addDays(w, 5), 10);
+      const stale = w < addWeeks(weekStart(this.now()), -1);
       out.push(
         item({
           repo: 'acme/api',
@@ -199,7 +200,9 @@ export class FixtureSource implements GitHubSource {
           title: 'Weekend spike on cache layer',
           labels: [],
           createdAt: sat,
-          state: 'open',
+          // Only a recent spike stays open; older ones were closed, as the open backlog would report.
+          state: stale ? 'closed' : 'open',
+          ...(stale ? { closedAt: at(addDays(w, 5), 14) } : {}),
           draft: true,
           events: [{ at: sat, actor: login, type: 'authored' }],
         }),

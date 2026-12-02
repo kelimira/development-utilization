@@ -82,6 +82,24 @@ describe('sync lifecycle', () => {
     await waitDone(a, cookie, r1.json().runId);
   });
 
+  it('widens an in-flight sync with a follow-up run and accepts single-bound ranges', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((res) => (release = res));
+    const seen: string[] = [];
+    const { source } = stub({ fetchActivity: async (_l, f) => (await gate, seen.push(f.toISOString().slice(0, 10)), { items: [], truncated: false }) });
+    const { app: a, cookie, team } = await setup(source, ['ada']);
+    const post = (payload: object) => a.inject({ method: 'POST', url: '/api/sync', headers: { ...H, cookie }, payload });
+    const first = await post({ team });
+    const wide = await post({ team, from: '2026-06-01' });
+    expect(wide.statusCode).toBe(202);
+    expect(wide.json().runId).toBe(first.json().runId);
+    release();
+    for (let i = 0; i < 200 && !seen.some((d) => d <= '2026-06-01'); i++) await new Promise((r) => setTimeout(r, 10));
+    expect(seen.some((d) => d <= '2026-06-01')).toBe(true);
+    expect((await post({ team, from: '2024-06-01' })).statusCode).toBe(202);
+    expect((await post({ team, to: '2026-06-01' })).statusCode).toBe(202);
+  });
+
   it('close() mid-sync aborts, writes nothing afterwards and holds no transaction during fetch', async () => {
     let inTx: boolean | undefined;
     let started: () => void = () => undefined;

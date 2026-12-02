@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeveloperWeek, Day } from '@dev-util/shared';
-import { DeveloperDrawer } from '../src/components/DeveloperDrawer';
+import { DeveloperDrawer, FinishPill } from '../src/components/DeveloperDrawer';
 import { FlowFingerprint } from '../src/components/FlowFingerprint';
 import { ErrorState, EmptyState, Loading } from '../src/components/States';
 import { SyncBanner } from '../src/components/SyncBanner';
@@ -128,6 +128,29 @@ describe('TeamsPage', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith('t1'));
     const call = fetchMock.mock.calls[0] as unknown as [string, { headers: Record<string, string> }];
     expect(call[1].headers['X-Requested-With']).toBe('fetch');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('UTC dates and sync payload', () => {
+  it('renders Monday UTC dates for FinishPill and FingerprintHistory', () => {
+    render(<FinishPill f={{ date: '2026-12-07', p85: '2026-12-08', source: 'forecast', confidence: 'low' }} />);
+    expect(screen.getByText(/Dec 7/)).toBeTruthy();
+    expect(document.body.textContent).toContain('to Dec 8');
+    expect(document.body.textContent).not.toContain('12-08');
+  });
+  it('sends team, from and to when syncing a range', async () => {
+    const { useSync } = await import('../src/api');
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ runId: 'r1' }), { status: 202, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    function Probe(): JSX.Element {
+      const s = useSync('t1', () => undefined, '2026-09-07', '2026-11-29');
+      return <button onClick={s.start}>go</button>;
+    }
+    render(<Probe />);
+    await userEvent.click(screen.getByText('go'));
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(JSON.parse(init.body as string)).toEqual({ team: 't1', from: '2026-09-07', to: '2026-11-29' });
     vi.unstubAllGlobals();
   });
 });
