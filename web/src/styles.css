@@ -56,3 +56,5 @@ table.data thead th { color: var(--fg-mute); font-weight: 500; }
   main { max-width: none; padding: 0; }
 }
 .sk-card-sub { color: var(--fg-mute); }
+/* Library default (--fg-faint) fails WCAG AA contrast. */
+.sk-tab-count { color: var(--fg-mute); }

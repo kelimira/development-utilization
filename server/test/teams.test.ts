@@ -66,3 +66,21 @@ describe('teams', () => {
     }
   });
 });
+
+describe('team logins', () => {
+  it('lowercases logins and rejects case-insensitive duplicates', async () => {
+    const ok = await call('POST', '/api/teams', { name: 'C', members: [{ login: 'Ada-L', availabilityPct: 100 }] });
+    expect(ok.json().members[0].login).toBe('ada-l');
+    const dup = await call('POST', '/api/teams', { name: 'D', members: [{ login: 'ada', availabilityPct: 100 }, { login: 'ADA', availabilityPct: 50 }] });
+    expect(dup.statusCode).toBe(400);
+  });
+  it('drops reassigned open items from a login on the next open sync', async () => {
+    const { pr: mk } = await import('./helpers.js');
+    const { store } = app.ctx;
+    const issue = { ...mk({ id: 'o/r#9', kind: 'issue', state: 'open', author: 'z', assignees: ['ada'] }), mergedAt: undefined, events: [] };
+    store.saveSlice('ada', ['open'], [issue], new Date());
+    expect(store.itemsFor(['ada'])).toHaveLength(1);
+    store.saveSlice('ada', ['open'], [], new Date());
+    expect(store.itemsFor(['ada'])).toHaveLength(0);
+  });
+});

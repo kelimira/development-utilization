@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const LOGIN_RE = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
 export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const loginSchema = z.string().regex(LOGIN_RE, 'invalid login');
+export const loginSchema = z.string().regex(LOGIN_RE, 'invalid login').transform((s) => s.toLowerCase());
 export const dateSchema = z
   .string()
   .regex(ISO_DATE_RE, 'invalid date')
@@ -47,7 +47,7 @@ export type ItemEvent = z.infer<typeof eventSchema>;
 export const memberSchema = z.object({ login: loginSchema, availabilityPct: z.number().int().min(1).max(100) });
 export const teamInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  members: z.array(memberSchema).max(200),
+  members: z.array(memberSchema).max(200).refine((m) => new Set(m.map((x) => x.login)).size === m.length, 'duplicate login'),
 });
 export type TeamInput = z.infer<typeof teamInputSchema>;
 export type Team = TeamInput & { id: string };

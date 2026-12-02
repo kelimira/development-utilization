@@ -16,7 +16,7 @@ export function ReportsPage({ team, today, goTeams }: { team: string | null; tod
   const [collapsed, setCollapsed] = useState(false);
   const base = team ? `team=${encodeURIComponent(team)}&from=${range.start}&to=${range.end}` : null;
   const q = useApi<Report>(base ? `/api/reports?${base}&summary=${detail ? 0 : 1}` : null);
-  const sync = useSync(team, q.reload);
+  const sync = useSync(team, q.reload, range.start, range.end);
   if (!team) return <EmptyState title="No team selected" body="Choose a team to build a utilization report." action="Create a team" onAction={goTeams} />;
   return (
     <div className="stack">

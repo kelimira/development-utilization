@@ -163,6 +163,13 @@ test('stale sync banner triggers a sync', async ({ page }) => {
   await post;
 });
 
+test('mobile 390px layout has no horizontal overflow or a11y violations', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await noAxe(page);
+});
+
 test('no unexpected console errors', () => {
   expect(consoleErrors.filter((e) => !/status of (500|502)|Failed to load resource/.test(e))).toEqual([]);
 });

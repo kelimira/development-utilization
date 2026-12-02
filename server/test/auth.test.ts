@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { hashPassword, verifyPassword, Sessions, IDLE_MS, ABSOLUTE_MS } from '../src/auth.js';
+import { hashPassword, verifyPassword, Sessions, IDLE_MS } from '../src/auth.js';
 import { openDb } from '../src/db.js';
 import { Lru, LoginLimiter } from '../src/ratelimit.js';
 import type { App } from '../src/index.js';
@@ -97,11 +97,13 @@ describe('primitives', () => {
     t += IDLE_MS;
     expect(s.validate(a)).toBe(false);
     const b = s.create();
-    for (let i = 0; i < 4; i++) {
+    // Stay active every <8h for ~21h: still valid.
+    for (let i = 0; i < 3; i++) {
       t += IDLE_MS - 1000;
-      expect(s.validate(b) || i >= 3).toBe(true);
+      expect(s.validate(b)).toBe(true);
     }
-    t += ABSOLUTE_MS;
+    // Crosses 24h since creation while idle gap is < 8h: only absolute expiry can reject.
+    t += IDLE_MS - 1000;
     expect(s.validate(b)).toBe(false);
     expect(s.validate(undefined)).toBe(false);
   });

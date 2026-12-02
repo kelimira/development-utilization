@@ -33,7 +33,7 @@ export function roadmapRoutes(app: FastifyInstance, ctx: Ctx): void {
       return mine && (done == null ? i.state === 'open' : Date.parse(done) >= from.getTime() && Date.parse(done) < to.getTime());
     });
     const owner = (i: (typeof all)[number]): string => i.assignees.find((a) => logins.includes(a)) ?? i.author;
-    const base = buildRoadmap(inScope, (i) => samplesFor(all, owner(i), now), from, addDays(to, -1), q.horizonWeeks, now);
+    const base = buildRoadmap(inScope, (i) => samplesFor(all, owner(i), now, new Set(logins)), from, addDays(to, -1), q.horizonWeeks, now);
     const body: Roadmap = { ...envelope(ctx, team.id, logins, requiredKeys(weekStarts(from, to), true)), ...base };
     return body;
   });

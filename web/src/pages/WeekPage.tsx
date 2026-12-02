@@ -15,7 +15,7 @@ export function WeekPage({ team, goTeams }: { team: string | null; goTeams: () =
   const [weekOf, setWeekOf] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const q = useApi<WeekView>(team ? `/api/weeks?team=${encodeURIComponent(team)}${weekOf ? `&weekOf=${weekOf}` : ''}` : null);
-  const sync = useSync(team, q.reload);
+  const sync = useSync(team, q.reload, weekOf ? shift(weekOf, -1) : undefined, weekOf ?? undefined);
   if (!team) return <EmptyState title="No team selected" body="Create a team of developers to see what they did last week and plan for this week." action="Create a team" onAction={goTeams} />;
   if (q.status === 'loading') return <Loading label="Loading the week" />;
   if (q.status === 'error') return <ErrorState message="The week view could not be loaded." onRetry={q.reload} />;

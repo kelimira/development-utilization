@@ -1,5 +1,5 @@
 import type { DeveloperWeek, WorkItem } from '@dev-util/shared';
-import { completedBy, completionAt, reviewsBy } from './metrics.js';
+import { completedBy, openEntering, reviewsBy } from './metrics.js';
 import type { Range } from './metrics.js';
 
 const priorityRank = (item: WorkItem): number => {
@@ -32,7 +32,7 @@ export function lastWeekItems(items: WorkItem[], login: string, r: Range): Pick<
     (i) =>
       !ids.has(i.id) &&
       (i.author === login || i.assignees.includes(login)) &&
-      completionAt(i) == null &&
+      openEntering(i, r.to) &&
       i.events.some((e) => e.actor === login && Date.parse(e.at) >= r.from.getTime() && Date.parse(e.at) < r.to.getTime()),
   );
   return { completed, inProgress: inProg, reviews };

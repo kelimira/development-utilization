@@ -13,11 +13,11 @@ import { addWeeks, isoDate, parseDate, weekStart } from '../domain/weeks.js';
 export const querySchema = z.object({ team: z.string().min(1).max(64), weekOf: dateSchema.optional() });
 const DAY = 86_400_000;
 
-export function samplesFor(items: WorkItem[], login: string, today: Date): Samples {
+export function samplesFor(items: WorkItem[], login: string, today: Date, team?: ReadonlySet<string>): Samples {
   const since = today.getTime() - 90 * DAY;
   const merged = items.filter((i) => i.kind === 'pr' && i.mergedAt && Date.parse(i.mergedAt) >= since && Date.parse(i.mergedAt) <= today.getTime());
   const days = (xs: WorkItem[]): number[] => xs.map(cycleDays).filter((x): x is number => x != null);
-  return { own: days(merged.filter((i) => i.author === login)), team: days(merged) };
+  return { own: days(merged.filter((i) => i.author === login)), team: days(merged.filter((i) => !isBot(i.author) && (!team || team.has(i.author)))) };
 }
 
 export function weekRoutes(app: FastifyInstance, ctx: Ctx): void {
@@ -33,6 +33,7 @@ export function weekRoutes(app: FastifyInstance, ctx: Ctx): void {
     const prev = addWeeks(w, -1);
     const members = team.members.filter((m) => !isBot(m.login));
     const logins = members.map((m) => m.login);
+    const teamLogins = new Set(logins);
     const items = ctx.store.itemsFor(logins);
     const range = { from: prev, to: w };
     const openAllowed = w.getTime() <= weekStart(now).getTime();
@@ -42,7 +43,7 @@ export function weekRoutes(app: FastifyInstance, ctx: Ctx): void {
       return {
         login: m.login,
         lastWeek: { ...lastWeekItems(mine, m.login, range), metrics: computeMetrics(mine, m.login, range, { holidays: ctx.config.holidays, availabilityPct: m.availabilityPct }) },
-        thisWeek: buildPlan(items, m.login, now).map((item) => ({ item, expectedFinish: forecastFinish(item, samplesFor(items, m.login, now), now) })),
+        thisWeek: buildPlan(items, m.login, now).map((item) => ({ item, expectedFinish: forecastFinish(item, samplesFor(items, m.login, now, teamLogins), now) })),
         fingerprint: history[7] as DeveloperWeek['fingerprint'],
         fingerprintHistory: history,
         weekendActivity: activeDays(mine, m.login, range).weekend,

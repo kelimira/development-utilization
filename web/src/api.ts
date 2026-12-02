@@ -48,7 +48,7 @@ export function useApi<T>(path: string | null): Remote<T> & { reload: () => void
 export type SyncRun = { status: 'running' | 'done' | 'failed' };
 
 /** Starts a sync for a team and polls until it settles, then calls onDone. */
-export function useSync(team: string | null, onDone: () => void): { running: boolean; start: () => void; failed: boolean } {
+export function useSync(team: string | null, onDone: () => void, from?: string, to?: string): { running: boolean; start: () => void; failed: boolean } {
   const [runId, setRunId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -79,7 +79,7 @@ export function useSync(team: string | null, onDone: () => void): { running: boo
   const start = useCallback(() => {
     if (!team) return;
     setFailed(false);
-    api<{ runId: string }>('/api/sync', { method: 'POST', body: { team } }).then((r) => setRunId(r.runId), () => setFailed(true));
-  }, [team]);
+    api<{ runId: string }>('/api/sync', { method: 'POST', body: { team, ...(from ? { from } : {}), ...(to ? { to } : {}) } }).then((r) => setRunId(r.runId), () => setFailed(true));
+  }, [team, from, to]);
   return { running: runId !== null, start, failed };
 }

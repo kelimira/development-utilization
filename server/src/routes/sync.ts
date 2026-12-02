@@ -74,9 +74,10 @@ export function syncRoutes(app: FastifyInstance, ctx: Ctx): void {
     const defaultFrom = weekStart(addDays(now, -90));
     const reqFrom = body.from ? weekStart(parseDate(body.from)) : defaultFrom;
     const reqTo = body.to ? addDays(parseDate(body.to), 1) : end;
-    if (reqTo <= reqFrom || reqTo.getTime() - reqFrom.getTime() > 2 * 366 * 86_400_000) return reply.code(400).send({ error: 'Invalid request' });
     const from = reqFrom < defaultFrom ? reqFrom : defaultFrom;
     const to = reqTo > end ? reqTo : end;
+    // Check the widened span: the request alone could be tiny yet far in the past.
+    if (reqTo <= reqFrom || to.getTime() - from.getTime() > (2 * 366 + 7) * 86_400_000) return reply.code(400).send({ error: 'Invalid request' });
     const logins = team.members.map((m) => m.login).filter((l) => !isBot(l));
     const runId = ctx.store.startRun(team.id, now);
     ctx.registry.start(runId, team.id, (signal) => runSync(ctx, runId, logins, from, to, signal));

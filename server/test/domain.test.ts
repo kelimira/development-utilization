@@ -174,3 +174,19 @@ describe('forecastFinish', () => {
     expect(forecastFinish(open, { own: [], team: [] }, today)).toMatchObject({ date: '2026-12-07', confidence: 'low' });
   });
 });
+
+describe('remediation', () => {
+  it('lastWeekItems uses point-in-time openness', () => {
+    const r = { from: P, to: W };
+    const evt = [{ at: '2026-11-24T10:00:00Z', actor: 'a', type: 'authored' as const }];
+    const closedUnmerged = pr({ id: 'x#1', state: 'closed', mergedAt: undefined as never, closedAt: '2026-11-25T10:00:00Z', events: evt });
+    const laterDone = pr({ id: 'x#2', state: 'merged', mergedAt: '2026-12-03T10:00:00Z', events: evt });
+    const got = lastWeekItems([closedUnmerged, laterDone], 'a', r).inProgress.map((i) => i.id);
+    expect(got).toEqual(['x#2']);
+  });
+  it('isUnplanned requires creation and completion in the same week', () => {
+    const bug = pr({ id: 'b#1', workType: 'bug', createdAt: '2026-11-17T10:00:00Z', mergedAt: '2026-12-01T10:00:00Z' });
+    expect(isUnplanned(bug, { from: new Date('2026-11-16T00:00:00Z'), to: new Date('2026-12-07T00:00:00Z') })).toBe(false);
+    expect(isUnplanned({ ...bug, mergedAt: '2026-11-19T10:00:00Z' }, { from: new Date('2026-11-16T00:00:00Z'), to: new Date('2026-12-07T00:00:00Z') })).toBe(true);
+  });
+});

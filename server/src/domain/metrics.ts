@@ -1,5 +1,5 @@
 import type { Day, DayKind, Metrics, WorkItem } from '@dev-util/shared';
-import { addDays, isoDate, isWeekday, weekdaysInRange } from './weeks.js';
+import { addDays, isoDate, isWeekday, weekdaysInRange, weekStart } from './weeks.js';
 
 export type Range = { from: Date; to: Date };
 export type MetricOpts = { holidays?: ReadonlySet<string>; availabilityPct?: number };
@@ -60,8 +60,10 @@ export function cycleDays(item: WorkItem): number | null {
   return item.kind === 'pr' && Number.isFinite(end) && Number.isFinite(start) ? Math.max(0, (end - start) / 86_400_000) : null;
 }
 
+/** A bug opened and finished within the same Monday-week. */
 export function isUnplanned(item: WorkItem, r: Range): boolean {
-  return item.workType === 'bug' && ms(item.createdAt) >= r.from.getTime() && inRange(completionAt(item) ?? item.closedAt, r);
+  const done = completionAt(item) ?? item.closedAt;
+  return item.workType === 'bug' && ms(item.createdAt) >= r.from.getTime() && inRange(done, r) && weekStart(new Date(item.createdAt)).getTime() === weekStart(new Date(done as string)).getTime();
 }
 
 function focusScore(items: WorkItem[]): number {

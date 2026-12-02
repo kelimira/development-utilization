@@ -8,6 +8,7 @@ import type { GitHubSource } from './source.js';
 const ENDPOINT = 'https://api.github.com/graphql';
 const MAX_PAGES = 10;
 const MAX_RETRIES = 3;
+const MAX_RETRY_AFTER_S = 60;
 const MIN_REMAINING = 100;
 const SEARCH_PER_MINUTE = 25;
 
@@ -17,7 +18,7 @@ export type GraphQLOpts = {
   orgs: string[];
   targetField?: string;
   fetch?: Fetch;
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   now?: () => number;
   searchPerMinute?: number;
 };
@@ -76,14 +77,22 @@ const RATE = 'rateLimit { cost remaining resetAt }';
 export class GraphQLSource implements GitHubSource {
   requests = 0;
   private readonly f: Fetch;
-  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   private readonly now: () => number;
   private readonly searchTimes: number[] = [];
   private readonly orgQ: string;
 
   constructor(private readonly o: GraphQLOpts) {
     this.f = o.fetch ?? fetch;
-    this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    this.sleep =
+      o.sleep ??
+      ((ms, signal) =>
+        new Promise((resolve, reject) => {
+          const t = setTimeout(() => (signal?.removeEventListener('abort', onAbort), resolve()), ms);
+          const onAbort = (): void => (clearTimeout(t), reject(signal?.reason));
+          if (signal?.aborted) return onAbort();
+          signal?.addEventListener('abort', onAbort, { once: true });
+        }));
     this.now = o.now ?? Date.now;
     this.orgQ = o.orgs.map((x) => `org:${x}`).join(' ');
   }
@@ -158,19 +167,19 @@ export class GraphQLSource implements GitHubSource {
     }
   }
 
-  private async throttle(calls: number): Promise<void> {
+  private async throttle(calls: number, signal?: AbortSignal): Promise<void> {
     const cap = this.o.searchPerMinute ?? SEARCH_PER_MINUTE;
     for (;;) {
       const t = this.now();
       while (this.searchTimes.length > 0 && t - (this.searchTimes[0] as number) >= 60_000) this.searchTimes.shift();
       if (this.searchTimes.length + calls <= cap) break;
-      await this.sleep(60_000 - (t - (this.searchTimes[0] as number)));
+      await this.sleep(60_000 - (t - (this.searchTimes[0] as number)), signal);
     }
     for (let i = 0; i < calls; i++) this.searchTimes.push(this.now());
   }
 
   private async post(query: string, variables: Record<string, string>, signal: AbortSignal | undefined, searchCalls: number): Promise<Record<string, unknown>> {
-    await this.throttle(searchCalls);
+    await this.throttle(searchCalls, signal);
     for (let attempt = 0; ; attempt++) {
       signal?.throwIfAborted();
       this.requests++;
@@ -182,10 +191,10 @@ export class GraphQLSource implements GitHubSource {
       });
       if (res.status === 401) throw new GitHubAuthError();
       const retryAfter = Number(res.headers.get('retry-after'));
-      const retryable = res.status === 502 || res.status === 503 || res.status === 504 || ((res.status === 403 || res.status === 429) && res.headers.has('retry-after'));
+      const retryable = res.status >= 500 || res.status === 429 || (res.status === 403 && res.headers.has('retry-after'));
       if (retryable) {
         if (attempt >= MAX_RETRIES) throw new Error(`GitHub request failed with status ${res.status}`);
-        await this.sleep(retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** attempt);
+        await this.sleep(retryAfter > 0 ? Math.min(retryAfter, MAX_RETRY_AFTER_S) * 1000 : 500 * 2 ** attempt, signal);
         continue;
       }
       if (!res.ok) throw new Error(`GitHub request failed with status ${res.status}`);
@@ -203,17 +212,17 @@ export function normalize(input: unknown): WorkItem | undefined {
   if (!r.success) return undefined;
   const n: RawNode = r.data;
   const isPr = n.__typename === 'PullRequest';
-  const author = n.author?.login ?? 'ghost';
-  const assignees = (n.assignees?.nodes ?? []).map((a) => a.login);
+  const author = (n.author?.login ?? 'ghost').toLowerCase();
+  const assignees = (n.assignees?.nodes ?? []).map((a) => a.login.toLowerCase());
   const labels = (n.labels?.nodes ?? []).map((l) => l.name);
   const events: ItemEvent[] = [{ at: n.createdAt, actor: author, type: 'authored' }];
   let firstReviewAt: string | undefined;
   for (const rv of n.reviews?.nodes ?? []) {
-    if (!rv.author?.login || !rv.submittedAt || rv.author.login === author) continue;
-    events.push({ at: rv.submittedAt, actor: rv.author.login, type: 'reviewed' });
+    if (!rv.author?.login || !rv.submittedAt || rv.author.login.toLowerCase() === author) continue;
+    events.push({ at: rv.submittedAt, actor: rv.author.login.toLowerCase(), type: 'reviewed' });
     if (!firstReviewAt || rv.submittedAt < firstReviewAt) firstReviewAt = rv.submittedAt;
   }
-  if (isPr && n.mergedAt) events.push({ at: n.mergedAt, actor: n.mergedBy?.login ?? author, type: 'merged' });
+  if (isPr && n.mergedAt) events.push({ at: n.mergedAt, actor: n.mergedBy?.login.toLowerCase() ?? author, type: 'merged' });
   if (!isPr && n.closedAt) for (const a of assignees.length > 0 ? assignees : [author]) events.push({ at: n.closedAt, actor: a, type: 'closed' });
   const proj = n.projectItems?.nodes ?? [];
   const target = proj.map((p) => p.target?.date).find(Boolean);

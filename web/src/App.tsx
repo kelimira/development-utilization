@@ -93,5 +93,5 @@ export function App(): ReactNode {
   }, [check]);
   if (auth.status === 'checking') return <Loading label="Loading" />;
   if (auth.status === 'out') return <Login onDone={check} />;
-  return <Shell today={auth.today} onSignOut={() => void api('/api/auth/logout', { method: 'POST' }).finally(() => setAuth({ status: 'out' }))} />;
+  return <Shell today={auth.today} onSignOut={() => void api('/api/auth/logout', { method: 'POST' }).catch(() => undefined).finally(() => setAuth({ status: 'out' }))} />;
 }

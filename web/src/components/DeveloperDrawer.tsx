@@ -45,17 +45,20 @@ function ItemList({ items, empty }: { items: WorkItem[]; empty: string }): React
 
 function useFocusTrap(onClose: () => void): React.RefObject<HTMLDivElement> {
   const ref = useRef<HTMLDivElement>(null) as React.RefObject<HTMLDivElement>;
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const focusables = (): HTMLElement[] => [...(ref.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])];
     focusables()[0]?.focus();
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') return onClose();
+      if (e.key === 'Escape') return close.current();
       if (e.key !== 'Tab') return;
       const f = focusables();
       const first = f[0];
       const last = f[f.length - 1];
       if (!first || !last) return;
+      if (!ref.current?.contains(document.activeElement)) return (e.preventDefault(), first.focus());
       if (e.shiftKey && document.activeElement === first) (e.preventDefault(), last.focus());
       else if (!e.shiftKey && document.activeElement === last) (e.preventDefault(), first.focus());
     };
@@ -64,7 +67,7 @@ function useFocusTrap(onClose: () => void): React.RefObject<HTMLDivElement> {
       document.removeEventListener('keydown', onKey);
       prev?.focus();
     };
-  }, [onClose]);
+  }, []);
   return ref;
 }
 

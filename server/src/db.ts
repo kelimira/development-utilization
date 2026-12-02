@@ -97,6 +97,13 @@ export class Store {
         if (i.events.some((e) => e.type === 'reviewed' && e.actor === login)) link.run(login, i.id, 'reviewed');
       }
       const cov = this.db.prepare('INSERT INTO sync_coverage (login, week_start, fetched_at) VALUES (?, ?, ?) ON CONFLICT(login, week_start) DO UPDATE SET fetched_at = excluded.fetched_at');
+      if (weeks.includes('open')) {
+        // Open items no longer returned (reassigned/unassigned) must stop being this login's plan.
+        const keep = new Set(items.map((i) => i.id));
+        const stale = this.db.prepare("SELECT l.item_id AS id FROM item_links l JOIN work_items w ON w.id = l.item_id WHERE l.login = ? AND l.role IN ('assigned', 'authored') AND json_extract(w.payload_json, '$.state') = 'open'").all(login) as { id: string }[];
+        const del = this.db.prepare("DELETE FROM item_links WHERE login = ? AND item_id = ? AND role IN ('assigned', 'authored')");
+        for (const s of stale) if (!keep.has(s.id)) del.run(login, s.id);
+      }
       for (const w of weeks) cov.run(login, w, now.toISOString());
     });
   }

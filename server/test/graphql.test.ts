@@ -127,3 +127,21 @@ describe('normalize', () => {
     expect(p?.events.filter((e) => e.type === 'reviewed')).toHaveLength(1);
   });
 });
+
+describe('retry resilience', () => {
+  it('retries bare 500 and 429, caps Retry-After', async () => {
+    const a = mk((_b, n) => (n === 1 ? { status: 500 } : n === 2 ? { status: 429 } : ok({ authored: search([]), assigned: search([]), reviewed: search([]) })));
+    await a.src.fetchActivity('ada', FROM, new Date('2026-09-14T00:00:00Z'));
+    expect(a.calls).toHaveLength(3);
+    const b = mk(() => ({ status: 429, headers: { 'retry-after': '99999' } }));
+    await expect(b.src.fetchActivity('ada', FROM, TO)).rejects.toThrow(/status 429/);
+    expect(Math.max(...b.sleeps)).toBe(60_000);
+  });
+  it('default sleep rejects when aborted', async () => {
+    const ac = new AbortController();
+    const src = new GraphQLSource({ token: 't', orgs: ['acme'], fetch: async () => new Response('', { status: 429, headers: { 'retry-after': '30' } }) });
+    const p = src.fetchActivity('ada', FROM, new Date('2026-09-14T00:00:00Z'), ac.signal);
+    setTimeout(() => ac.abort(), 20);
+    await expect(p).rejects.toThrow();
+  });
+});
