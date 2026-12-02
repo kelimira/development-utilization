@@ -8,7 +8,7 @@ export function ReportTable({ report }: { report: Report }): ReactNode {
   return (
     <div className="stack" data-testid="report">
       <SectionCard as="h2" title={report.team} subtitle={<>
-        <Timestamp value={dayMs(report.from)} mode="day" /> to <Timestamp value={dayMs(report.to)} mode="day" />. Weeks run Mon-Sun UTC.
+        <Timestamp value={dayMs(report.from)} mode="day" tz="UTC" /> to <Timestamp value={dayMs(report.to)} mode="day" tz="UTC" />. Weeks run Mon-Sun UTC.
       </>}>
         <p className="headline">{s.headline}</p>
         <div className="hero-grid">
@@ -32,7 +32,7 @@ export function ReportTable({ report }: { report: Report }): ReactNode {
           <tbody>
             {report.weeks.map((w) => (
               <tr key={w.weekStart}>
-                <th scope="row"><Timestamp value={dayMs(w.weekStart)} mode="day" /></th>
+                <th scope="row"><Timestamp value={dayMs(w.weekStart)} mode="day" tz="UTC" /></th>
                 <td>{pct(w.utilizationPct)}</td>
                 <td>{w.throughput}</td>
                 <td>{days(w.cycleP50)}</td>

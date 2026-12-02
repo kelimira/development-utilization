@@ -11,10 +11,13 @@ import { dayMs, pct } from '../units';
 
 const shift = (iso: string, weeks: number): string => new Date(dayMs(iso) + weeks * 7 * 86_400_000).toISOString().slice(0, 10);
 
+const mondayOf = (d: Date): string => new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+
 export function WeekPage({ team, goTeams }: { team: string | null; goTeams: () => void }): ReactNode {
   const [weekOf, setWeekOf] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const q = useApi<WeekView>(team ? `/api/weeks?team=${encodeURIComponent(team)}${weekOf ? `&weekOf=${weekOf}` : ''}` : null);
+  const currentWeek = mondayOf(new Date())
   const sync = useSync(team, q.reload, weekOf ? shift(weekOf, -1) : undefined, weekOf ?? undefined);
   if (!team) return <EmptyState title="No team selected" body="Create a team of developers to see what they did last week and plan for this week." action="Create a team" onAction={goTeams} />;
   if (q.status === 'loading') return <Loading label="Loading the week" />;
@@ -25,12 +28,12 @@ export function WeekPage({ team, goTeams }: { team: string | null; goTeams: () =
     <div className="stack">
       <SyncBanner envelope={w} running={sync.running} failed={sync.failed} onSync={sync.start} />
       <SectionCard as="h2"
-        title={<>Week of <Timestamp value={dayMs(w.weekStart)} mode="day" /></>}
+        title={<>Week of <Timestamp value={dayMs(w.weekStart)} mode="day" tz="UTC" /></>}
         subtitle="Weeks run Mon-Sun UTC. The fingerprint shows the previous week."
         actions={
           <span className="chip-row">
             <Chip active={false} onClick={() => setWeekOf(shift(w.weekStart, -1))}>Previous week</Chip>
-            <Chip active={weekOf === null} onClick={() => setWeekOf(null)}>This week</Chip>
+            <Chip active={weekOf === null || weekOf === currentWeek} onClick={() => setWeekOf(null)}>This week</Chip>
             <Chip active={false} onClick={() => setWeekOf(shift(w.weekStart, 1))}>Next week</Chip>
           </span>
         }

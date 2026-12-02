@@ -62,8 +62,8 @@ export function cycleDays(item: WorkItem): number | null {
 
 /** A bug opened and finished within the same Monday-week. */
 export function isUnplanned(item: WorkItem, r: Range): boolean {
-  const done = completionAt(item) ?? item.closedAt;
-  return item.workType === 'bug' && ms(item.createdAt) >= r.from.getTime() && inRange(done, r) && weekStart(new Date(item.createdAt)).getTime() === weekStart(new Date(done as string)).getTime();
+  const done = completionAt(item);
+  return item.workType === 'bug' && done != null && inRange(done, r) && weekStart(new Date(item.createdAt)).getTime() === weekStart(new Date(done)).getTime();
 }
 
 function focusScore(items: WorkItem[]): number {

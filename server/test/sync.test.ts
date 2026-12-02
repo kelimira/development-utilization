@@ -151,3 +151,19 @@ describe('windows', () => {
     expect(w[0]?.to.toISOString()).toBe('2026-11-23T00:00:00.000Z');
   });
 });
+
+describe('sync range handling', () => {
+  it('accepts a 730-day report window and a historical window, rejects invalid ranges even while a run is active', async () => {
+    const s = stub();
+    const { app: a, cookie, team } = await setup(s.source);
+    const post = (payload: object) => a.inject({ method: 'POST', url: '/api/sync', headers: { ...H, cookie }, payload: { team, ...payload } });
+    expect((await post({ from: '2024-12-01', to: '2026-12-01' })).statusCode).toBe(202);
+    expect((await post({ from: '2026-12-01', to: '2024-12-01' })).statusCode).toBe(400);
+    expect((await post({ from: '1970-01-01', to: '2026-12-01' })).statusCode).toBe(400);
+  });
+  it('accepts a historical window older than two years', async () => {
+    const { app: a, cookie, team } = await setup(stub().source);
+    const r = await a.inject({ method: 'POST', url: '/api/sync', headers: { ...H, cookie }, payload: { team, from: '2024-01-01', to: '2024-06-01' } });
+    expect(r.statusCode).toBe(202);
+  });
+});

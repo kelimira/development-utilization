@@ -100,9 +100,17 @@ export class Store {
       if (weeks.includes('open')) {
         // Open items no longer returned (reassigned/unassigned) must stop being this login's plan.
         const keep = new Set(items.map((i) => i.id));
-        const stale = this.db.prepare("SELECT l.item_id AS id FROM item_links l JOIN work_items w ON w.id = l.item_id WHERE l.login = ? AND l.role IN ('assigned', 'authored') AND json_extract(w.payload_json, '$.state') = 'open'").all(login) as { id: string }[];
-        const del = this.db.prepare("DELETE FROM item_links WHERE login = ? AND item_id = ? AND role IN ('assigned', 'authored')");
-        for (const s of stale) if (!keep.has(s.id)) del.run(login, s.id);
+        // Only 'assigned' links are reconciled: authored items are owned by activity fetches, which the open backlog does not cover.
+        const stale = this.db.prepare("SELECT w.id AS id, w.payload_json AS p FROM item_links l JOIN work_items w ON w.id = l.item_id WHERE l.login = ? AND l.role = 'assigned' AND json_extract(w.payload_json, '$.state') = 'open'").all(login) as { id: string; p: string }[];
+        const del = this.db.prepare("DELETE FROM item_links WHERE login = ? AND item_id = ? AND role = 'assigned'");
+        const upd = this.db.prepare('UPDATE work_items SET payload_json = ? WHERE id = ?');
+        for (const s of stale) {
+          if (keep.has(s.id)) continue;
+          del.run(login, s.id);
+          // Teammate links keep the row visible; drop the stale assignee so it leaves this login's plan.
+          const payload = JSON.parse(s.p) as { assignees: string[] };
+          upd.run(JSON.stringify({ ...payload, assignees: payload.assignees.filter((a) => a !== login) }), s.id);
+        }
       }
       for (const w of weeks) cov.run(login, w, now.toISOString());
     });

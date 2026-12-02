@@ -15,9 +15,9 @@ const DAY = 86_400_000;
 
 export function samplesFor(items: WorkItem[], login: string, today: Date, team?: ReadonlySet<string>): Samples {
   const since = today.getTime() - 90 * DAY;
-  const merged = items.filter((i) => i.kind === 'pr' && i.mergedAt && Date.parse(i.mergedAt) >= since && Date.parse(i.mergedAt) <= today.getTime());
+  const merged = items.filter((i) => i.kind === 'pr' && i.mergedAt && Date.parse(i.mergedAt) >= since && Date.parse(i.mergedAt) <= today.getTime() && !isBot(i.author));
   const days = (xs: WorkItem[]): number[] => xs.map(cycleDays).filter((x): x is number => x != null);
-  return { own: days(merged.filter((i) => i.author === login)), team: days(merged.filter((i) => !isBot(i.author) && (!team || team.has(i.author)))) };
+  return { own: days(merged.filter((i) => i.author === login)), team: days(merged.filter((i) => (!team || team.has(i.author)))) };
 }
 
 export function weekRoutes(app: FastifyInstance, ctx: Ctx): void {

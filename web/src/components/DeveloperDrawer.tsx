@@ -24,7 +24,7 @@ export function FinishPill({ f }: { f: ExpectedFinish }): ReactNode {
   const range = f.p85 && f.p85 !== f.date ? ` to ${f.p85.slice(5)}` : '';
   return (
     <Pill tone={tone} size="sm" title={`Source: ${f.source}. Confidence: ${f.confidence}.`}>
-      <Timestamp value={dayMs(f.date)} mode="day" />
+      <Timestamp value={dayMs(f.date)} mode="day" tz="UTC" />
       {range} ({f.source}, {f.confidence} confidence)
     </Pill>
   );

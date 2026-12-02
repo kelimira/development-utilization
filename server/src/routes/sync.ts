@@ -27,11 +27,11 @@ export function windows(keys: string[]): { from: Date; to: Date; keys: string[] 
 const reason = (e: unknown): string =>
   e instanceof GitHubAuthError || e instanceof GitHubRateLimitError ? e.message : e instanceof Error && e.name === 'AbortError' ? 'Sync cancelled' : 'GitHub request failed';
 
-export async function runSync(ctx: Ctx, runId: string, logins: string[], from: Date, to: Date, signal: AbortSignal): Promise<void> {
+export async function runSync(ctx: Ctx, runId: string, logins: string[], from: Date, to: Date, signal: AbortSignal, extra?: { from: Date; to: Date }): Promise<void> {
   const warnings: { login: string; reason: string }[] = [];
   let truncated = false;
   let fatal: string | undefined;
-  const allWeeks = weekStarts(from, to).map(isoDate);
+  const allWeeks = [...new Set([...weekStarts(from, to), ...(extra ? weekStarts(extra.from, extra.to) : [])].map(isoDate))];
   const queue = [...logins];
   const worker = async (): Promise<void> => {
     for (let login = queue.shift(); login !== undefined && !fatal; login = queue.shift()) {
@@ -66,21 +66,20 @@ export function syncRoutes(app: FastifyInstance, ctx: Ctx): void {
     const body = bodySchema.parse(req.body);
     const team = ctx.store.getTeam(body.team);
     if (!team) return reply.code(404).send({ error: 'Team not found' });
-    const existing = ctx.registry.runningFor(team.id);
-    reply.header('Retry-After', '2').code(202);
-    if (existing) return { runId: existing };
     const now = ctx.now();
     const end = addWeeks(weekStart(now), 1);
     const defaultFrom = weekStart(addDays(now, -90));
     const reqFrom = body.from ? weekStart(parseDate(body.from)) : defaultFrom;
     const reqTo = body.to ? addDays(parseDate(body.to), 1) : end;
-    const from = reqFrom < defaultFrom ? reqFrom : defaultFrom;
-    const to = reqTo > end ? reqTo : end;
-    // Check the widened span: the request alone could be tiny yet far in the past.
-    if (reqTo <= reqFrom || to.getTime() - from.getTime() > (2 * 366 + 7) * 86_400_000) return reply.code(400).send({ error: 'Invalid request' });
+    // Validate the request itself, before coalescing, so an in-flight run never masks a bad payload.
+    if (reqTo <= reqFrom || reqTo.getTime() - reqFrom.getTime() > (2 * 366 + 7) * 86_400_000) return reply.code(400).send({ error: 'Invalid request' });
+    const existing = ctx.registry.runningFor(team.id);
+    reply.header('Retry-After', '2').code(202);
+    // shortcut: a run already in flight is joined as-is and is not widened, upgrade by queueing a follow-up run.
+    if (existing) return { runId: existing };
     const logins = team.members.map((m) => m.login).filter((l) => !isBot(l));
     const runId = ctx.store.startRun(team.id, now);
-    ctx.registry.start(runId, team.id, (signal) => runSync(ctx, runId, logins, from, to, signal));
+    ctx.registry.start(runId, team.id, (signal) => runSync(ctx, runId, logins, reqFrom, reqTo, signal, { from: defaultFrom, to: end }));
     return { runId };
   });
 

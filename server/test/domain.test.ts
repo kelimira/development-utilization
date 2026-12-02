@@ -190,3 +190,14 @@ describe('remediation', () => {
     expect(isUnplanned({ ...bug, mergedAt: '2026-11-19T10:00:00Z' }, { from: new Date('2026-11-16T00:00:00Z'), to: new Date('2026-12-07T00:00:00Z') })).toBe(true);
   });
 });
+
+describe('samplesFor and open reconciliation', () => {
+  it('excludes bot and non-team authors from team samples', async () => {
+    const { samplesFor } = await import('../src/routes/weeks.js');
+    const now = new Date('2026-12-02T00:00:00Z');
+    const m = (id: string, author: string) => pr({ id, author, createdAt: '2026-11-20T00:00:00Z', mergedAt: '2026-11-22T00:00:00Z', closedAt: '2026-11-22T00:00:00Z', state: 'merged' });
+    const s = samplesFor([m('a#1', 'ada'), m('a#2', 'dependabot[bot]'), m('a#3', 'outsider')], 'ada', now, new Set(['ada']));
+    expect(s.team).toHaveLength(1);
+    expect(s.own).toHaveLength(1);
+  });
+});
