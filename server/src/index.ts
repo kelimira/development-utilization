@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { Sessions } from './auth.js';
-import { loadConfig } from './config.js';
+import { loadConfig, loadEnvFiles } from './config.js';
 import type { Config } from './config.js';
 import type { Ctx } from './context.js';
 import { openDb, Store } from './db.js';
@@ -119,7 +119,14 @@ export async function seedFixture(ctx: Ctx): Promise<void> {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const config = loadConfig();
+  loadEnvFiles();
+  let config;
+  try {
+    config = loadConfig();
+  } catch (err) {
+    process.stderr.write(`${(err as Error).message}\n`);
+    process.exit(1);
+  }
   const app = await buildApp({ config, logger: true });
   const stop = (): void => void app.close().then(() => process.exit(0));
   process.on('SIGTERM', stop);

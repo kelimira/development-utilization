@@ -8,6 +8,8 @@
     "build": "npm run build -w web",
     "typecheck": "tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p web --noEmit",
     "test": "npm test -w server && npm test -w web",
+    "start": "npm run start -w server",
+    "dev": "npm run dev -w server",
     "hash-password": "npm run hash-password -w server --silent --",
     "dev:fixture": "DATA_SOURCE=fixture npm run dev -w server"
   },

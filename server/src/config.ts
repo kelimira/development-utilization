@@ -1,7 +1,12 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { LOGIN_RE } from '@dev-util/shared';
 
 const bool = (d: string) => z.string().default(d).transform((v) => v === '1' || v.toLowerCase() === 'true');
+
+const HASH_RE = /^scrypt\$\d+\$\d+\$\d+\$[0-9a-f]+\$[0-9a-f]+$/i;
 
 const schema = z
   .object({
@@ -9,7 +14,8 @@ const schema = z
     GITHUB_TOKEN: z.string().optional(),
     GITHUB_ORGS: z.string().default(''),
     GITHUB_TARGET_FIELD: z.string().default('Target date'),
-    APP_PASSWORD_HASH: z.string().regex(/^scrypt\$\d+\$\d+\$\d+\$[0-9a-f]+\$[0-9a-f]+$/i, 'APP_PASSWORD_HASH must be scrypt$N$r$p$saltHex$hashHex'),
+    // validated in superRefine so every config problem is reported together
+    APP_PASSWORD_HASH: z.string().default('').transform((v) => v.trim().replace(/^APP_PASSWORD_HASH=/, '').replace(/^(['"])(.*)\1$/, '$2').trim()),
     DB_PATH: z.string().default('data.db'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     HOLIDAYS: z.string().default(''),
@@ -19,6 +25,7 @@ const schema = z
     NODE_ENV: z.string().default('development'),
   })
   .superRefine((e, ctx) => {
+    if (!HASH_RE.test(e.APP_PASSWORD_HASH)) ctx.addIssue({ code: 'custom', path: ['APP_PASSWORD_HASH'], message: 'must be scrypt$N$r$p$saltHex$hashHex; run "npm --silent run hash-password" and set APP_PASSWORD_HASH in .env (single-quoted)' });
     if (e.DATA_SOURCE === 'github') {
       if (!e.GITHUB_TOKEN) ctx.addIssue({ code: 'custom', path: ['GITHUB_TOKEN'], message: 'GITHUB_TOKEN is required when DATA_SOURCE=github' });
       if (splitCsv(e.GITHUB_ORGS).length === 0) ctx.addIssue({ code: 'custom', path: ['GITHUB_ORGS'], message: 'at least one org is required' });
@@ -63,4 +70,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     fixtureNow: e.FIXTURE_NOW ? new Date(e.FIXTURE_NOW) : undefined,
     production: e.NODE_ENV === 'production',
   };
+}
+
+/** Loads .env from cwd and the repo root into process.env (existing vars win). CLI entrypoint only. */
+export function loadEnvFiles(): void {
+  for (const f of new Set([resolve(process.cwd(), '.env'), fileURLToPath(new URL('../../.env', import.meta.url))])) if (existsSync(f)) process.loadEnvFile(f);
 }

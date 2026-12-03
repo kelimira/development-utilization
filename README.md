@@ -9,14 +9,14 @@ Metrics describe how work flows (throughput, cycle time, review load, focus, car
 ```sh
 npm install
 npm run build
-DATA_SOURCE=fixture APP_PASSWORD_HASH="$(npm run hash-password | sed 's/^APP_PASSWORD_HASH=//')" npm run start -w server
+DATA_SOURCE=fixture APP_PASSWORD_HASH="$(npm --silent run hash-password | sed -n 's/^APP_PASSWORD_HASH=//p')" npm start
 ```
 
 Open http://127.0.0.1:3000. Fixture mode seeds 2 teams, 8 developers and 12 weeks of activity at boot with no network access.
 
 ## Run it against GitHub
 
-Copy `.env.example` to `.env`, set `GITHUB_TOKEN` (read-only), `GITHUB_ORGS` and `APP_PASSWORD_HASH`, then start the server. Pages read a SQLite cache. Use **Sync now** (or the stale-data banner) to fill it; page loads never call GitHub.
+Copy `.env.example` to `.env`, set `GITHUB_TOKEN` (read-only), `GITHUB_ORGS` and `APP_PASSWORD_HASH` (from `npm --silent run hash-password`, single-quoted so `$` is not expanded), then run `npm start` the server. Pages read a SQLite cache. Use **Sync now** (or the stale-data banner) to fill it; page loads never call GitHub.
 
 ## Commands
 

@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { workItemSchema, loginSchema, teamInputSchema, rangeSchema } from '@dev-util/shared';
 import { loadConfig } from '../src/config.js';
@@ -43,5 +46,35 @@ describe('schemas', () => {
     expect(rangeSchema.safeParse({ from: '2020-01-01', to: '2026-01-01' }).success).toBe(false);
     expect(rangeSchema.safeParse({ from: '2026-02-30', to: '2026-03-01' }).success).toBe(false);
     expect(rangeSchema.safeParse({ from: '2026-01-01', to: '2026-03-01' }).success).toBe(true);
+  });
+});
+
+describe('boot', () => {
+  const srv = fileURLToPath(new URL('..', import.meta.url));
+  const run = (env: Record<string, string>) =>
+    spawnSync('npx', ['tsx', 'src/index.ts'], { cwd: srv, env: { PATH: process.env.PATH ?? '', ...env }, encoding: 'utf8', timeout: 3000, killSignal: 'SIGKILL' });
+
+  it('cleans banner/quotes from APP_PASSWORD_HASH and reports all problems', () => {
+    expect(loadConfig({ DATA_SOURCE: 'fixture', APP_PASSWORD_HASH: " APP_PASSWORD_HASH='scrypt$16384$8$1$ab$cd' " }).passwordHash).toBe('scrypt$16384$8$1$ab$cd');
+    expect(() => loadConfig({ APP_PASSWORD_HASH: '' })).toThrow(/APP_PASSWORD_HASH.*GITHUB_TOKEN/);
+  });
+
+  it('exits cleanly without a stack trace on bad config', () => {
+    const r = run({ DATA_SOURCE: 'fixture', APP_PASSWORD_HASH: '\n> hash-password\nscrypt$1' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/Invalid configuration/);
+    expect(r.stderr).not.toMatch(/\n\s+at /);
+  });
+
+  it('loads the repo-root .env', () => {
+    const f = fileURLToPath(new URL('../../.env', import.meta.url));
+    expect(existsSync(f)).toBe(false);
+    writeFileSync(f, "DATA_SOURCE=fixture\nPORT=3917\nDB_PATH=:memory:\nAPP_PASSWORD_HASH='scrypt$16384$8$1$ab$cd'\n");
+    try {
+      const r = run({});
+      expect(r.stderr).not.toMatch(/Invalid configuration/);
+    } finally {
+      rmSync(f);
+    }
   });
 });

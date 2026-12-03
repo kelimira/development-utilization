@@ -12,11 +12,11 @@ Metrics describe how work flows. They are not performance ratings.
 Offline demo (no GitHub needed):
 ```sh
 npm install && npm run build
-DATA_SOURCE=fixture APP_PASSWORD_HASH="$(npm run hash-password | sed 's/^APP_PASSWORD_HASH=//')" npm run start -w server
+DATA_SOURCE=fixture APP_PASSWORD_HASH="$(npm --silent run hash-password | sed -n 's/^APP_PASSWORD_HASH=//p')" npm start
 ```
 `npm run hash-password` asks for a password and prints the hash. Open http://127.0.0.1:3000 and sign in with that password.
 
-Against GitHub: copy `.env.example` to `.env` and set `GITHUB_TOKEN` (read-only), `GITHUB_ORGS` and `APP_PASSWORD_HASH`.
+Against GitHub: copy `.env.example` to `.env` and set `GITHUB_TOKEN` (read-only), `GITHUB_ORGS` and `APP_PASSWORD_HASH` (single-quote the value: `APP_PASSWORD_HASH='scrypt$...'`), then run `npm start`.
 
 ## How-to
 **Create a team.** Open Teams, choose New team, enter a name (1-80 characters) and GitHub logins (up to 200). Set availability below 100 for part-time or on-call people.
