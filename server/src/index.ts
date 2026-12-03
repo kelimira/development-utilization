@@ -49,7 +49,8 @@ export async function buildApp(opts: AppOpts): Promise<App> {
     logger: opts.logger ? { redact: ['req.headers.cookie', 'req.headers.authorization'] } : false,
   }) as unknown as App;
 
-  await app.register(helmet);
+  // shortcut: no TLS here, so drop HSTS and upgrade-insecure-requests (they break plain-HTTP LAN access); re-enable behind an HTTPS proxy
+  await app.register(helmet, { hsts: false, contentSecurityPolicy: { useDefaults: true, directives: { upgradeInsecureRequests: null } } });
   await app.register(cookie);
 
   app.addHook('onRequest', async (req, reply) => {
@@ -131,5 +132,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const stop = (): void => void app.close().then(() => process.exit(0));
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
-  await app.listen({ port: config.port, host: process.env.HOST ?? '127.0.0.1' });
+  await app.listen({ port: config.port, host: process.env.HOST ?? '0.0.0.0' });
 }
