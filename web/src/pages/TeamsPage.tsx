@@ -60,8 +60,8 @@ export function TeamsPage({ teams, onChanged }: { teams: Team[]; onChanged: (sel
               <li key={t.id} className="plan-row">
                 <span><strong>{t.name}</strong> <Pill size="sm" tone="neutral">{t.members.length} developers</Pill></span>
                 <span className="chip-row">
-                  <PrimaryCta size="sm" onClick={() => setDraft({ id: t.id, name: t.name, members: t.members.map((m) => ({ ...m })) })} aria-label={`Edit ${t.name}`}>Edit</PrimaryCta>
-                  <PrimaryCta size="sm" onClick={() => void remove(t.id)} aria-label={`Delete ${t.name}`}>Delete</PrimaryCta>
+                  <button type="button" className="btn" onClick={() => setDraft({ id: t.id, name: t.name, members: t.members.map((m) => ({ ...m })) })} aria-label={`Edit ${t.name}`}>Edit</button>
+                  <button type="button" className="btn btn-danger" onClick={() => window.confirm(`Delete team "${t.name}"?`) && void remove(t.id)} aria-label={`Delete ${t.name}`}>Delete</button>
                 </span>
               </li>
             ))}
@@ -85,15 +85,15 @@ export function TeamsPage({ teams, onChanged }: { teams: Team[]; onChanged: (sel
                   <label className="field">Availability %
                     <input type="number" min={1} max={100} value={m.availabilityPct} onChange={(e) => patch(i, { availabilityPct: Number(e.target.value) })} />
                   </label>
-                  <PrimaryCta type="button" size="sm" aria-label={`Remove member ${m.login || i + 1}`} onClick={() => setDraft({ ...draft, members: draft.members.filter((_, k) => k !== i) })}>Remove</PrimaryCta>
+                  <button type="button" className="btn btn-danger" aria-label={`Remove member ${m.login || i + 1}`} onClick={() => setDraft({ ...draft, members: draft.members.filter((_, k) => k !== i) })}>Remove</button>
                 </div>
               ))}
-              <PrimaryCta type="button" size="sm" onClick={() => setDraft({ ...draft, members: [...draft.members, { login: '', availabilityPct: 100 }] })}>Add developer</PrimaryCta>
+              <button type="button" className="btn" onClick={() => setDraft({ ...draft, members: [...draft.members, { login: '', availabilityPct: 100 }] })}>Add developer</button>
             </fieldset>
             {error && <p id="team-error" role="alert" className="error-text">{error}</p>}
             <span className="chip-row">
               <PrimaryCta type="submit" size="sm">Save team</PrimaryCta>
-              <PrimaryCta type="button" size="sm" onClick={() => (setDraft(null), setError(null))}>Cancel</PrimaryCta>
+              <button type="button" className="btn" onClick={() => (setDraft(null), setError(null))}>Cancel</button>
             </span>
           </form>
         </SectionCard>

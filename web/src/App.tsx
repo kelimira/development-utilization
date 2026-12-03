@@ -50,7 +50,7 @@ function Shell({ today, onSignOut }: { today: string; onSignOut: () => void }): 
   const goTeams = useCallback(() => setTab('teams'), []);
   return (
     <>
-      <header className="top">
+      <header className="top"><div className="top-inner">
         <h1>Development utilization</h1>
         <nav aria-label="Sections" className="chip-row">
           {TABS.map(([id, label]) => (
@@ -58,14 +58,14 @@ function Shell({ today, onSignOut }: { today: string; onSignOut: () => void }): 
           ))}
         </nav>
         {tab !== 'teams' && list.length > 0 && (
-          <span className="chip-row" role="group" aria-label="Team">
+          <span className="chip-row team-switch" role="group" aria-label="Team">
             {list.map((t) => (
               <Chip key={t.id} active={t.id === active} onClick={() => setTeam(t.id)}>{t.name}</Chip>
             ))}
           </span>
         )}
-        <PrimaryCta size="sm" onClick={onSignOut}>Sign out</PrimaryCta>
-      </header>
+        <button type="button" className="btn" onClick={onSignOut}>Sign out</button>
+      </div></header>
       <main>
         {teams.status === 'loading' && <Loading label="Loading teams" />}
         {teams.status === 'error' && <ErrorState message="Teams could not be loaded." onRetry={teams.reload} />}

@@ -1,7 +1,7 @@
 import { FactHero, Pill, SectionCard, Timestamp } from '@elastio/pursuit-ui';
 import type { Report } from '@dev-util/shared';
 import type { ReactNode } from 'react';
-import { dayMs, days, hours, pct } from '../units';
+import { dayMs, days, hours, pct, share } from '../units';
 
 export function ReportTable({ report }: { report: Report }): ReactNode {
   const s = report.summary;
@@ -15,7 +15,7 @@ export function ReportTable({ report }: { report: Report }): ReactNode {
           <FactHero label="Utilization" value={pct(s.utilizationPct)} sub="active weekdays over available days" />
           <FactHero label="Throughput" value={s.throughput} sub="items finished" />
           <FactHero label="Cycle time P50 / P85" value={`${days(s.cycleP50)} / ${days(s.cycleP85)}`} />
-          <FactHero label="Unplanned share" value={s.unplannedShare} sub="bugs opened and closed in the same week" />
+          <FactHero label="Unplanned share" value={share(s.unplannedShare)} sub="bugs opened and closed in the same week" />
         </div>
         <p className="pill-row">
           <Pill tone="accent">{s.breakdown.feature} features</Pill>
@@ -36,7 +36,7 @@ export function ReportTable({ report }: { report: Report }): ReactNode {
                 <td>{pct(w.utilizationPct)}</td>
                 <td>{w.throughput}</td>
                 <td>{days(w.cycleP50)}</td>
-                <td>{w.unplannedShare}</td>
+                <td>{share(w.unplannedShare)}</td>
               </tr>
             ))}
           </tbody>

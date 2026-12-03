@@ -44,7 +44,7 @@ describe('DeveloperDrawer', () => {
     expect(screen.getByTestId('fingerprint-history')).toBeTruthy();
     await userEvent.click(screen.getByRole('tab', { name: /This week/ }));
     expect(screen.getByText('bug')).toBeTruthy();
-    expect(screen.getByText(/forecast, low confidence/)).toBeTruthy();
+    expect(screen.getByText(/forecast · low/)).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
   });

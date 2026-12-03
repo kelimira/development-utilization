@@ -1,4 +1,4 @@
-import { Chip, Pill, SectionCard, Timestamp } from '@elastio/pursuit-ui';
+import { Chip, FactHero, Pill, SectionCard, Timestamp } from '@elastio/pursuit-ui';
 import type { DeveloperWeek, WeekView } from '@dev-util/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -23,10 +23,21 @@ export function WeekPage({ team, today, goTeams }: { team: string | null; today:
   if (q.status === 'loading') return <Loading label="Loading the week" />;
   if (q.status === 'error') return <ErrorState message="The week view could not be loaded." onRetry={q.reload} />;
   const w = q.data;
+  const n = w.developers.length;
+  const sum = (f: (d: DeveloperWeek) => number): number => w.developers.reduce((a, d) => a + f(d), 0);
+  const avgUtil = n ? Math.round(sum((d) => d.lastWeek.metrics.utilizationPct) / n) : 0;
   const dev: DeveloperWeek | undefined = w.developers.find((d) => d.login === open);
   return (
     <div className="stack">
       <SyncBanner envelope={w} running={sync.running} failed={sync.failed} onSync={sync.start} />
+      {n > 0 && (
+        <div className="hero-grid" data-testid="week-kpis">
+          <FactHero label="Team utilization" value={pct(avgUtil)} sub="average, last week" />
+          <FactHero label="Completed" value={sum((d) => d.lastWeek.metrics.throughput)} sub="items finished last week" />
+          <FactHero label="Reviews" value={sum((d) => d.lastWeek.metrics.reviewLoad)} sub="reviews done last week" />
+          <FactHero label="Planned this week" value={sum((d) => d.thisWeek.length)} sub="open assigned items" />
+        </div>
+      )}
       <SectionCard as="h2"
         title={<>Week of <Timestamp value={dayMs(w.weekStart)} mode="day" tz="UTC" /></>}
         subtitle="Weeks run Mon-Sun UTC. The fingerprint shows the previous week."
@@ -53,10 +64,16 @@ export function WeekPage({ team, today, goTeams }: { team: string | null; today:
                     <button type="button" className="link-button" onClick={() => setOpen(d.login)} aria-label={`Open details for ${d.login}`}>{d.login}</button>
                   </th>
                   <td>
-                    {d.lastWeek.metrics.throughput} done, {d.lastWeek.metrics.reviewLoad} reviews, {d.lastWeek.inProgress.length} in progress
+                    <span className="chip-row">
+                      <Pill size="sm" tone="success">{d.lastWeek.metrics.throughput} done</Pill>
+                      <Pill size="sm" tone="status-info">{d.lastWeek.metrics.reviewLoad} reviews</Pill>
+                      <Pill size="sm" tone="neutral">{d.lastWeek.inProgress.length} in progress</Pill>
+                    </span>
                   </td>
                   <td><FlowFingerprint days={d.fingerprint} weekend={d.weekendActivity} label={`${d.login} last week`} /></td>
-                  <td>{pct(d.lastWeek.metrics.utilizationPct)}</td>
+                  <td>
+                    <span className="util"><progress max={100} value={d.lastWeek.metrics.utilizationPct} aria-label={`${d.login} utilization`} /> {pct(d.lastWeek.metrics.utilizationPct)}</span>
+                  </td>
                   <td>
                     {d.thisWeek.length === 0 && <span className="muted">Nothing assigned</span>}
                     {d.thisWeek.slice(0, 3).map(({ item, expectedFinish }) => (

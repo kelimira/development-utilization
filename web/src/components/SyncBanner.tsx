@@ -1,4 +1,4 @@
-import { Pill, PrimaryCta, SectionCard, Timestamp } from '@elastio/pursuit-ui';
+import { Pill, PrimaryCta, Timestamp } from '@elastio/pursuit-ui';
 import type { Envelope } from '@dev-util/shared';
 import type { ReactNode } from 'react';
 
@@ -8,12 +8,7 @@ export function SyncBanner({ envelope, running, failed, onSync }: Props): ReactN
   const { sync, warnings, truncated } = envelope;
   if (!sync.stale && !running && !failed && warnings.length === 0 && !truncated) return null;
   return (
-    <div data-testid="sync-banner">
-    <SectionCard as="h2" title="Sync status" tone={failed ? 'danger' : 'warning'} density="compact" aria-label="Sync status" actions={
-      <PrimaryCta size="sm" disabled={running || Boolean(sync.runningRunId)} onClick={onSync}>
-        {running || sync.runningRunId ? 'Syncing from GitHub' : 'Sync now'}
-      </PrimaryCta>
-    }>
+    <div data-testid="sync-banner" className="sync-bar" data-tone={failed ? 'danger' : 'warning'} role="status">
       <div className="banner-body">
         {sync.stale && (
           <Pill tone="warning" dot>
@@ -33,7 +28,9 @@ export function SyncBanner({ envelope, running, failed, onSync }: Props): ReactN
           </Pill>
         ))}
       </div>
-    </SectionCard>
+      <PrimaryCta size="sm" disabled={running || Boolean(sync.runningRunId)} onClick={onSync}>
+        {running || sync.runningRunId ? 'Syncing from GitHub' : 'Sync now'}
+      </PrimaryCta>
     </div>
   );
 }

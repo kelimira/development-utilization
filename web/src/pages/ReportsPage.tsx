@@ -1,4 +1,4 @@
-import { Chip, DateRangeField, FilterBar, PrimaryCta, SectionCard } from '@elastio/pursuit-ui';
+import { Chip, DateRangeField, FilterBar, SectionCard } from '@elastio/pursuit-ui';
 import type { DateRange } from '@elastio/pursuit-ui';
 import type { Report } from '@dev-util/shared';
 import { useState } from 'react';
@@ -40,9 +40,9 @@ export function ReportsPage({ team, today, goTeams }: { team: string | null; tod
           )}
           <SectionCard as="h2" density="compact" aria-label="Export" title="Export">
             <span className="chip-row">
-              <a className="export-link" href={`/api/reports?${base}&summary=${detail ? 0 : 1}&format=csv`} download>Download CSV</a>
-              <a className="export-link" href={`/api/reports?${base}&summary=${detail ? 0 : 1}&format=md`} download>Download Markdown</a>
-              <PrimaryCta size="sm" onClick={() => window.print()}>Print report</PrimaryCta>
+              <a className="export-link btn" href={`/api/reports?${base}&summary=${detail ? 0 : 1}&format=csv`} download>Download CSV</a>
+              <a className="export-link btn" href={`/api/reports?${base}&summary=${detail ? 0 : 1}&format=md`} download>Download Markdown</a>
+              <button type="button" className="btn" onClick={() => window.print()}>Print report</button>
             </span>
           </SectionCard>
         </>

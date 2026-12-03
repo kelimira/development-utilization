@@ -2,7 +2,7 @@ import { DrawerShell, FactHero, Pane, Pill, Timestamp } from '@elastio/pursuit-u
 import type { DeveloperWeek, ExpectedFinish, WorkItem } from '@dev-util/shared';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { dayMs, days, hours, pct } from '../units';
+import { dayMs, days, hours, pct, share } from '../units';
 import { FingerprintHistory } from './FlowFingerprint';
 
 const TYPE_TONE = { feature: 'accent', bug: 'danger', chore: 'neutral' } as const;
@@ -29,8 +29,8 @@ export function FinishPill({ f }: { f: ExpectedFinish }): ReactNode {
           {' to '}
           <Timestamp value={dayMs(f.p85)} mode="day" tz="UTC" />
         </>
-      )}{' '}
-      ({f.source}, {f.confidence} confidence)
+      )}
+      <small className="finish-meta"> {f.source} · {f.confidence}</small>
     </Pill>
   );
 }
@@ -86,8 +86,8 @@ export function DeveloperDrawer({ dev, onClose }: { dev: DeveloperWeek; onClose:
         <FactHero label="Cycle time P50 / P85" value={`${days(m.cycleP50)} / ${days(m.cycleP85)}`} sub="open to merged" />
         <FactHero label="Reviews done" value={m.reviewLoad} sub={`first review after ${hours(m.timeToFirstReviewHours)}`} />
         <FactHero label="Utilization" value={pct(m.utilizationPct)} sub={`${m.activeWeekdays} active weekdays`} />
-        <FactHero label="Focus" value={m.focusScore} sub="1 means one repo" />
-        <FactHero label="Carry-over" value={m.carryOver} sub={`unplanned share ${m.unplannedShare}`} />
+        <FactHero label="Focus" value={share(m.focusScore)} sub="100% means one repo" />
+        <FactHero label="Carry-over" value={m.carryOver} sub={`unplanned share ${share(m.unplannedShare)}`} />
       </div>
       <Pane title="Flow fingerprint" subtitle="Up to 8 weeks, oldest first">
         <FingerprintHistory weeks={dev.fingerprintHistory} />
@@ -96,6 +96,8 @@ export function DeveloperDrawer({ dev, onClose }: { dev: DeveloperWeek; onClose:
     </div>
   );
   return (
+    <>
+    <div className="scrim" onClick={onClose} aria-hidden="true" />
     <div className="drawer-host" role="dialog" aria-modal="true" aria-label={`${dev.login} details`} ref={ref} data-testid="developer-drawer">
       <DrawerShell
         title={dev.login}
@@ -135,5 +137,6 @@ export function DeveloperDrawer({ dev, onClose }: { dev: DeveloperWeek; onClose:
         ]}
       />
     </div>
+    </>
   );
 }
