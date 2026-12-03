@@ -24,6 +24,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - CSV formula-injection guard, Markdown escaping, sanitized download filenames, org/login allowlist regex, `https://github.com/` URL allowlist, token never logged or sent to the browser.
 
 ### Fixed
+- Server boot: `.env` is loaded from the working directory and repo root, config errors print one line and exit 1 without a stack trace, `APP_PASSWORD_HASH` tolerates pasted banner text, an `APP_PASSWORD_HASH=` prefix and quotes, and `npm start` / `npm run dev` work from the repo root.
 - Sync: widened coalesced runs, authored-PR reconciliation, authored links kept on open sync, valid report ranges accepted, UTC date rendering, warning on missing coverage.
 
 ### Known limitations
