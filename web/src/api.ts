@@ -45,7 +45,7 @@ export function useApi<T>(path: string | null): Remote<T> & { reload: () => void
   return { ...state, reload };
 }
 
-export type SyncRun = { status: 'running' | 'done' | 'failed' };
+export type SyncRun = { status: 'running' | 'done' | 'failed'; sync?: { runningRunId?: string } };
 
 /** Starts a sync for a team and polls until it settles, then calls onDone. */
 export function useSync(team: string | null, onDone: () => void, from?: string, to?: string): { running: boolean; start: () => void; failed: boolean } {
@@ -60,6 +60,11 @@ export function useSync(team: string | null, onDone: () => void, from?: string, 
         if (!live) return;
         if (r.status === 'running') {
           setTimeout(() => void poll(), 2000);
+          return;
+        }
+        const next = r.sync?.runningRunId;
+        if (next && next !== runId) {
+          setRunId(next);
           return;
         }
         setFailed(r.status === 'failed');
