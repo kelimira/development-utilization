@@ -95,6 +95,36 @@ test('week view, drawer and fingerprint', async ({ page }) => {
   await expect(drawer).toBeHidden();
 });
 
+test('plan rows keep the forecast pill beside the item title', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page);
+  const rows = page.getByTestId('week-table').locator('.plan-row');
+  await expect(rows.first()).toBeVisible();
+  // Real GitHub titles are long; the fixture's are not. Lengthen them so the row must wrap.
+  await rows.evaluateAll((els) =>
+    els.forEach((el) => {
+      const t = el.firstElementChild;
+      if (t) t.append(' and a very long item title that keeps going '.repeat(4));
+    }),
+  );
+  const n = await rows.count();
+  let checked = 0;
+  for (let i = 0; i < n; i++) {
+    const row = rows.nth(i);
+    if ((await row.locator(':scope > *').count()) < 2) continue;
+    const title = await row.locator(':scope > *').first().boundingBox();
+    const pill = await row.locator(':scope > *').last().boundingBox();
+    if (!title || !pill) continue;
+    // Pill must start to the right of the title block, not wrap above or below it.
+    expect(pill.x, `row ${i}`).toBeGreaterThanOrEqual(title.x + 1);
+    expect(pill.y + pill.height / 2, `row ${i}`).toBeGreaterThanOrEqual(title.y);
+    expect(pill.y + pill.height / 2, `row ${i}`).toBeLessThanOrEqual(title.y + title.height);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(0);
+  await page.getByTestId('week-table').screenshot({ path: shot('plan-row-pill') });
+});
+
 test('teams editor and empty state', async ({ page, browser }) => {
   await open(page);
   await nav(page, 'Teams').click();
