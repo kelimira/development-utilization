@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildReport } from '../src/domain/report.js';
 import { buildRoadmap } from '../src/domain/roadmap.js';
+import { teamPlans } from '../src/domain/team.js';
 import { pr } from './helpers.js';
 
 const R = { from: new Date('2026-11-23T00:00:00Z'), to: new Date('2026-12-07T00:00:00Z') };
@@ -21,6 +22,19 @@ describe('buildReport', () => {
     expect(r.weeks[0]?.throughput).toBe(2);
     expect(r.summary.unplannedShare).toBe(0.3);
     expect(r.summary.headline).toContain('3 items');
+    expect(r.weeks[0]?.breakdown).toEqual({ feature: 1, bug: 1, chore: 0 });
+    expect(r.previous).toBeNull();
+    expect(r.initiatives[0]).toMatchObject({ key: 'o/r', kind: 'repo', shipped: 3 });
+    expect(r.allocation.trackedDays).toBeGreaterThan(0);
+    expect(r.highlights[0]).toContain('Shipped 3 items');
+  });
+  it('compares with the previous period and carries outlook and risks through', () => {
+    const before = pr({ id: '0', createdAt: '2026-11-10T10:00:00Z', mergedAt: '2026-11-11T10:00:00Z' });
+    const outlook = [{ key: 'GA', kind: 'milestone' as const, dueOn: '2026-12-04', forecast: '2026-12-20', status: 'late' as const, done: 1, total: 3, slipDays: 16 }];
+    const r = buildReport('Core', members, [...items, before], R, new Set(), true, { previous: { from: new Date('2026-11-09T00:00:00Z'), to: R.from }, outlook });
+    expect(r.previous).toMatchObject({ throughput: 1, from: '2026-11-09', to: '2026-11-22' });
+    expect(r.highlights[0]).toContain('200% more than the previous period (1)');
+    expect(r.highlights.join(' ')).toContain('GA is forecast for Dec 20 against a due date of Dec 4');
   });
   it('adds individuals when requested and excludes bots', () => {
     const r = buildReport('Core', members, items, R, new Set(), false);
@@ -34,42 +48,37 @@ describe('buildReport', () => {
 
 describe('buildRoadmap', () => {
   const today = new Date('2026-12-02T00:00:00Z');
+  const from = new Date('2026-11-02T00:00:00Z');
+  const to = new Date('2027-02-24T00:00:00Z');
   const open = (id: string, over = {}) => pr({ id, state: 'open', mergedAt: undefined, events: [], ...over });
-  const samples = () => ({ own: [1, 2, 3, 4, 5, 6], team: [] });
-  const rm = buildRoadmap(
-    [
-      open('m1', { milestone: { title: 'GA', dueOn: '2026-12-04' }, createdAt: '2026-11-10T00:00:00Z' }),
-      open('m2', { milestone: { title: 'GA', dueOn: '2026-12-04' }, targetDate: '2026-12-20' }),
-      open('e1', { labels: ['epic:billing'] }),
-      open('r1', { repo: 'o/z' }),
-      pr({ id: 'd1', milestone: { title: 'Done', dueOn: '2026-12-01' } }),
-    ],
-    samples,
-    today,
-    new Date('2027-02-24T00:00:00Z'),
-    12,
-    today,
-  );
+  // Nine finished items in the last eight weeks: about 1.1 a week, so each queued item adds roughly a week.
+  const history = Array.from({ length: 8 }, (_, k) => pr({ id: `h${k}`, repo: 'o/hist', createdAt: `2026-10-${String(5 + k).padStart(2, '0')}T10:00:00Z`, mergedAt: `2026-10-${String(6 + k).padStart(2, '0')}T10:00:00Z` }));
+  const items = [
+    ...history,
+    open('m1', { milestone: { title: 'GA', dueOn: '2026-12-04' }, createdAt: '2026-11-10T00:00:00Z' }),
+    open('e1', { labels: ['epic:billing'], createdAt: '2026-11-20T00:00:00Z' }),
+    open('r1', { repo: 'o/z', createdAt: '2026-11-21T00:00:00Z' }),
+    open('u1', { labels: ['epic:orphan'], author: 'zed', assignees: [] }),
+    pr({ id: 'd1', milestone: { title: 'Done', dueOn: '2026-12-01' } }),
+    pr({ id: 'd0', milestone: { title: 'Old' }, createdAt: '2026-09-01T10:00:00Z', mergedAt: '2026-09-02T10:00:00Z' }),
+  ];
+  const rm = buildRoadmap(items, teamPlans(items, ['a'], today), from, to, 12, today);
   const g = (k: string) => rm.groups.find((x) => x.key === k);
-  it('groups by milestone, then epic label, then repo', () => {
-    expect(rm.groups.map((x) => `${x.kind}:${x.key}`).sort()).toEqual(['epic:billing', 'milestone:Done', 'milestone:GA', 'repo:o/z']);
+  it('groups by milestone, then epic label, then repo, and drops initiatives finished before the window', () => {
+    expect(rm.groups.map((x) => `${x.kind}:${x.key}`)).toEqual(['milestone:Done', 'milestone:GA', 'epic:billing', 'epic:orphan', 'repo:o/z']);
   });
-  it('derives statuses: done, at risk when finish passes the milestone, on track', () => {
-    expect(g('Done')?.status).toBe('done');
-    expect(g('GA')?.status).toBe('at-risk');
-    expect(g('billing')?.status).toBe('on-track');
-    expect(g('GA')?.start).toBe('2026-11-10');
+  it('forecasts from the owner queue and reports slip against the due date', () => {
+    expect(g('Done')).toMatchObject({ status: 'done', done: 1, total: 1, progressPct: 100 });
+    expect(g('GA')).toMatchObject({ status: 'late', forecast: '2026-12-09', slipDays: 5, owners: ['a'], done: 0, total: 1 });
+    expect(g('billing')).toMatchObject({ status: 'on-track', forecast: '2026-12-16', slipDays: null });
+    expect(g('o/z')?.forecast).toBe('2026-12-22');
   });
-  it('marks open work with no date and too little history as unscheduled, and a bare target date as scheduled', () => {
-    const few = () => ({ own: [1, 2], team: [] });
-    const r = buildRoadmap([open('x')], few, today, today, 12, today);
-    expect(r.groups[0]?.bars[0]).toMatchObject({ status: 'unscheduled' });
-    const t = buildRoadmap([open('y', { targetDate: '2026-12-20' })], few, today, today, 12, today);
-    expect(t.groups[0]?.bars[0]?.status).toBe('on-track');
+  it('marks open work nobody on the team owns as unscheduled', () => {
+    expect(g('orphan')).toMatchObject({ status: 'unscheduled', forecast: null });
+    expect(g('orphan')?.items[0]).toMatchObject({ status: 'unscheduled', owner: null });
   });
-  it('flags at risk when the forecast passes the milestone due date', () => {
-    const slow = () => ({ own: [9, 9, 9, 9, 9, 9], team: [] });
-    const r = buildRoadmap([open('z', { milestone: { title: 'M', dueOn: '2026-12-04' } })], slow, today, today, 12, today);
-    expect(r.groups[0]?.status).toBe('at-risk');
+  it('summarises the state in one sentence', () => {
+    expect(rm.headline).toBe('1 initiative is forecast to miss its date, out of 3 open.');
+    expect(buildRoadmap([], [], from, to, 12, today).headline).toContain('No open milestones or epics');
   });
 });

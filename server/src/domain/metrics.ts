@@ -1,5 +1,6 @@
 import type { Day, DayKind, Metrics, WorkItem } from '@dev-util/shared';
-import { addDays, isoDate, isWeekday, weekdaysInRange, weekStart } from './weeks.js';
+import { allocate, inFlightOn, utilizationOf } from './allocation.js';
+import { addDays, isoDate, isWeekday, weekStart } from './weeks.js';
 
 export type Range = { from: Date; to: Date };
 export type MetricOpts = { holidays?: ReadonlySet<string>; availabilityPct?: number };
@@ -101,9 +102,7 @@ export function computeMetrics(items: WorkItem[], login: string, range: Range, o
     const at = i.events.filter((e) => e.type === 'reviewed' && e.actor === login).map((e) => ms(e.at)).sort((a, b) => a - b)[0];
     return at == null ? [] : [(at - ms(i.createdAt)) / 3_600_000];
   });
-  const { weekdays } = activeDays(items, login, range);
-  const effective = (weekdaysInRange(range.from, range.to, opts.holidays) * (opts.availabilityPct ?? 100)) / 100;
-  const utilizationPct = effective === 0 ? 0 : Math.min(100, Math.round((weekdays.size / effective) * 100));
+  const alloc = allocate(items, login, range, opts);
   const unplanned = done.filter((i) => isUnplanned(i, range)).length;
   return {
     throughput: done.length,
@@ -114,8 +113,8 @@ export function computeMetrics(items: WorkItem[], login: string, range: Range, o
     focusScore: focusScore(done),
     carryOver: carryOver(items, login, range.from).length,
     unplannedShare: done.length === 0 ? 0 : round1(unplanned / done.length),
-    activeWeekdays: weekdays.size,
-    utilizationPct,
+    activeWeekdays: alloc.trackedDays,
+    utilizationPct: utilizationOf(alloc),
   };
 }
 
@@ -136,7 +135,9 @@ export function buildFingerprint(items: WorkItem[], login: string, week: Date): 
         else counts.build++;
       }
     }
-    const kind = PRECEDENCE.find((k) => counts[k as 'ship' | 'review' | 'build'] > 0) ?? 'idle';
-    return { day: isoDate(day), kind, counts };
+    const iso = isoDate(day);
+    // A day between opening a pull request and merging it is build time even without an event.
+    const kind = PRECEDENCE.find((k) => counts[k as 'ship' | 'review' | 'build'] > 0) ?? (inFlightOn(items, login, iso) ? 'build' : 'idle');
+    return { day: iso, kind, counts };
   });
 }

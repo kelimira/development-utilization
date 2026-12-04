@@ -1,39 +1,12 @@
-import { DrawerShell, FactHero, Pane, Pill, Timestamp } from '@elastio/pursuit-ui';
-import type { DeveloperWeek, ExpectedFinish, WorkItem } from '@dev-util/shared';
-import { useEffect, useRef } from 'react';
+import { DrawerShell, Pane } from '@elastio/pursuit-ui';
+import type { DeveloperWeek, WorkItem } from '@dev-util/shared';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { dayMs, days, hours, pct, share } from '../units';
+import { days, hours, pct, plural, share } from '../format';
+import { AllocationBar, InitiativeBars, Sparkline } from './Charts';
+import { loadText } from './DeveloperRow';
 import { FingerprintHistory } from './FlowFingerprint';
-
-const TYPE_TONE = { feature: 'accent', bug: 'danger', chore: 'neutral' } as const;
-
-export function WorkTypePill({ type }: { type: WorkItem['workType'] }): ReactNode {
-  return <Pill tone={TYPE_TONE[type]} size="sm">{type}</Pill>;
-}
-
-export function ItemLink({ item }: { item: WorkItem }): ReactNode {
-  return (
-    <a href={item.url} target="_blank" rel="noopener noreferrer">
-      {item.repo}#{item.number} {item.title}
-    </a>
-  );
-}
-
-export function FinishPill({ f }: { f: ExpectedFinish }): ReactNode {
-  const tone = f.confidence === 'low' ? 'warning' : f.source === 'forecast' ? 'status-info' : 'success';
-  return (
-    <Pill tone={tone} size="sm" title={`Source: ${f.source}. Confidence: ${f.confidence}.`}>
-      <Timestamp value={dayMs(f.date)} mode="day" tz="UTC" />
-      {f.p85 && f.p85 !== f.date && (
-        <>
-          {' to '}
-          <Timestamp value={dayMs(f.p85)} mode="day" tz="UTC" />
-        </>
-      )}
-      <small className="finish-meta"> {f.source} · {f.confidence}</small>
-    </Pill>
-  );
-}
+import { Finish, ItemLink, SignalList, WorkTypePill } from './Work';
 
 function ItemList({ items, empty }: { items: WorkItem[]; empty: string }): ReactNode {
   if (items.length === 0) return <p className="muted">{empty}</p>;
@@ -76,23 +49,44 @@ function useFocusTrap(onClose: () => void): React.RefObject<HTMLDivElement> {
   return ref;
 }
 
-export function DeveloperDrawer({ dev, onClose }: { dev: DeveloperWeek; onClose: () => void }): ReactNode {
+function Facts({ rows }: { rows: [string, string, string][] }): ReactNode {
+  return (
+    <dl className="facts">
+      {rows.map(([k, v, note]) => (
+        <div key={k}><dt>{k}</dt><dd>{v}<span className="small muted"> {note}</span></dd></div>
+      ))}
+    </dl>
+  );
+}
+
+export function DeveloperDrawer({ dev, onClose, initialTab }: { dev: DeveloperWeek; onClose: () => void; initialTab?: string }): ReactNode {
   const ref = useFocusTrap(onClose);
+  const [tab, setTab] = useState(initialTab ?? 'overview');
   const m = dev.lastWeek.metrics;
   const overview = (
-    <div className="stack">
-      <div className="hero-grid">
-        <FactHero label="Throughput" value={m.throughput} sub="items finished last week" />
-        <FactHero label="Cycle time P50 / P85" value={`${days(m.cycleP50)} / ${days(m.cycleP85)}`} sub="open to merged" />
-        <FactHero label="Reviews done" value={m.reviewLoad} sub={`first review after ${hours(m.timeToFirstReviewHours)}`} />
-        <FactHero label="Utilization" value={pct(m.utilizationPct)} sub={`${m.activeWeekdays} active weekdays`} />
-        <FactHero label="Focus" value={share(m.focusScore)} sub="100% means one repo" />
-        <FactHero label="Carry-over" value={m.carryOver} sub={`unplanned share ${share(m.unplannedShare)}`} />
-      </div>
-      <Pane title="Flow fingerprint" subtitle="Up to 8 weeks, oldest first">
+    <div className="stack drawer-pad">
+      <p className="dev-narrative">{dev.narrative}</p>
+      <Facts
+        rows={[
+          ['Finished', String(m.throughput), 'items last week'],
+          ['Reviews given', String(m.reviewLoad), m.timeToFirstReviewHours == null ? '' : `first response after ${hours(m.timeToFirstReviewHours)}`],
+          ['Open to merged', days(m.cycleP50), `median, ${days(m.cycleP85)} for the slowest`],
+          ['Active days', pct(m.utilizationPct), `${m.activeWeekdays} of ${dev.allocation.availableDays} available`],
+          ['Carried over', String(m.carryOver), 'items open before and after the week'],
+          ['Unplanned', share(m.unplannedShare), 'of finished work was same-week bugs'],
+        ]}
+      />
+      <Pane title="Where the week went">
+        <AllocationBar allocation={dev.allocation} />
+        <InitiativeBars allocation={dev.allocation} limit={5} />
+      </Pane>
+      <Pane title="Nine-week trend" subtitle="Items finished per week">
+        <Sparkline values={dev.shippedTrend} label={`${dev.login} items finished per week`} width={260} height={48} />
+      </Pane>
+      <Pane title="Daily rhythm" subtitle="Eight weeks, oldest first">
         <FingerprintHistory weeks={dev.fingerprintHistory} />
       </Pane>
-      <p className="muted">These measures describe how work flows. They are not a performance rating.</p>
+      <p className="muted small">These measures describe how work flows through GitHub. They are not a performance rating.</p>
     </div>
   );
   return (
@@ -101,9 +95,11 @@ export function DeveloperDrawer({ dev, onClose }: { dev: DeveloperWeek; onClose:
     <div className="drawer-host" role="dialog" aria-modal="true" aria-label={`${dev.login} details`} ref={ref} data-testid="developer-drawer">
       <DrawerShell
         title={dev.login}
-        subtitle="Last week and this week"
+        subtitle={loadText(dev)}
         onClose={onClose}
         closeLabel="Close developer details"
+        activeTab={tab}
+        onTabChange={setTab}
         tabs={[
           { id: 'overview', label: 'Overview', content: overview },
           {
@@ -111,29 +107,36 @@ export function DeveloperDrawer({ dev, onClose }: { dev: DeveloperWeek; onClose:
             label: 'Last week',
             count: dev.lastWeek.completed.length + dev.lastWeek.inProgress.length + dev.lastWeek.reviews.length,
             content: (
-              <div className="stack">
-                <Pane title="Completed"><ItemList items={dev.lastWeek.completed} empty="Nothing finished last week." /></Pane>
+              <div className="stack drawer-pad">
+                <Pane title="Finished"><ItemList items={dev.lastWeek.completed} empty="Nothing finished last week." /></Pane>
                 <Pane title="In progress"><ItemList items={dev.lastWeek.inProgress} empty="No open work touched last week." /></Pane>
-                <Pane title="Reviews"><ItemList items={dev.lastWeek.reviews} empty="No reviews last week." /></Pane>
+                <Pane title="Reviewed for others"><ItemList items={dev.lastWeek.reviews} empty="No reviews last week." /></Pane>
               </div>
             ),
           },
           {
             id: 'plan',
-            label: 'This week',
+            label: 'Queue',
             count: dev.thisWeek.length,
             content: (
-              <ul className="plain-list" data-testid="plan-list">
-                {dev.thisWeek.length === 0 && <li className="muted">No open assigned work.</li>}
-                {dev.thisWeek.map(({ item, expectedFinish }) => (
-                  <li key={item.id} className="plan-row">
-                    <span><WorkTypePill type={item.workType} /> <ItemLink item={item} /></span>
-                    <FinishPill f={expectedFinish} />
-                  </li>
-                ))}
-              </ul>
+              <div className="stack drawer-pad">
+                <p className="small muted">
+                  Dates assume {dev.login} works the queue in this order and keeps finishing about {plural(dev.load.pacePerWeek, 'item')} a week, the average of the last 8 weeks.
+                  The second date is what a slow week would give.{dev.load.confidence === 'low' ? ' There is little history here, so treat these as rough.' : ''}
+                </p>
+                <ol className="queue" data-testid="plan-list">
+                  {dev.thisWeek.length === 0 && <li className="muted">No open assigned work.</li>}
+                  {dev.thisWeek.map(({ item, expectedFinish }) => (
+                    <li key={item.id} className="plan-row">
+                      <span className="plan-what"><WorkTypePill type={item.workType} /> <ItemLink item={item} /></span>
+                      <Finish f={expectedFinish} />
+                    </li>
+                  ))}
+                </ol>
+              </div>
             ),
           },
+          { id: 'flags', label: 'Flags', count: dev.signals.length, content: <div className="drawer-pad"><SignalList signals={dev.signals} limit={20} empty="Nothing flagged for this developer." /></div> },
         ]}
       />
     </div>

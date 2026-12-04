@@ -1,6 +1,6 @@
 # Development utilization
 
-A self-hosted web app that reads GitHub and shows, per developer and week, what was finished, what is planned, and when it is expected to finish. It groups developers into teams and produces executive utilization reports and a roadmap.
+A self-hosted web app that reads GitHub and tells a development manager what GitHub does not: what needs attention this week, where developer time went by initiative, when each queued item and each milestone is likely to finish, and how the period compares with the one before. It groups developers into teams and produces executive utilization reports and a roadmap.
 
 Metrics describe how work flows (throughput, cycle time, review load, focus, carry-over, unplanned share, utilization). Lines of code and commit counts are never used.
 

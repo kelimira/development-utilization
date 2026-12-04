@@ -10,7 +10,7 @@ import { WeekPage } from './pages/WeekPage';
 
 const RoadmapPage = lazy(() => import('./pages/RoadmapPage'));
 type Tab = 'week' | 'teams' | 'reports' | 'roadmap';
-const TABS: [Tab, string][] = [['week', 'Week'], ['reports', 'Reports'], ['roadmap', 'Roadmap'], ['teams', 'Teams']];
+const TABS: [Tab, string][] = [['week', 'Briefing'], ['roadmap', 'Roadmap'], ['reports', 'Reports'], ['teams', 'Teams']];
 
 function Login({ onDone }: { onDone: () => void }): ReactNode {
   const [pw, setPw] = useState('');
@@ -52,9 +52,9 @@ function Shell({ today, onSignOut }: { today: string; onSignOut: () => void }): 
     <>
       <header className="top"><div className="top-inner">
         <h1>Development utilization</h1>
-        <nav aria-label="Sections" className="chip-row">
+        <nav aria-label="Sections" className="tabs">
           {TABS.map(([id, label]) => (
-            <Chip key={id} active={tab === id} onClick={() => setTab(id)}>{label}</Chip>
+            <button key={id} type="button" className="tab" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}</button>
           ))}
         </nav>
         {tab !== 'teams' && list.length > 0 && (
@@ -64,7 +64,7 @@ function Shell({ today, onSignOut }: { today: string; onSignOut: () => void }): 
             ))}
           </span>
         )}
-        <button type="button" className="btn" onClick={onSignOut}>Sign out</button>
+        <button type="button" className="btn btn-quiet" onClick={onSignOut}>Sign out</button>
       </div></header>
       <main>
         {teams.status === 'loading' && <Loading label="Loading teams" />}

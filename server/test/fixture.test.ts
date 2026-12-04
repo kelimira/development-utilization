@@ -34,7 +34,13 @@ describe('fixture mode', () => {
     expect(dev.fingerprint).toHaveLength(5);
     expect(dev.fingerprintHistory).toHaveLength(8);
     expect(dev.thisWeek.length).toBeGreaterThan(0);
-    expect(dev.thisWeek.every((p: { expectedFinish: { source: string } }) => ['target-field', 'milestone', 'forecast'].includes(p.expectedFinish.source))).toBe(true);
+    expect(dev.thisWeek.every((p: { expectedFinish: { status: string } }) => ['on-track', 'at-risk', 'late', 'no-due-date'].includes(p.expectedFinish.status))).toBe(true);
+    expect(dev.thisWeek.map((p: { expectedFinish: { queuePosition: number } }) => p.expectedFinish.queuePosition)).toEqual(dev.thisWeek.map((_: unknown, i: number) => i + 1));
+    expect(w.headline).toContain('Platform finished');
+    expect(w.signals.length).toBeGreaterThan(0);
+    expect(w.kpis.shipped.series).toHaveLength(9);
+    expect(w.allocation.trackedDays).toBeGreaterThan(0);
+    expect(dev.narrative).toMatch(/^Finished \d+ item/);
     const confidences = new Set(w.developers.flatMap((d: { thisWeek: { expectedFinish: { confidence: string } }[] }) => d.thisWeek.map((p) => p.expectedFinish.confidence)));
     expect(confidences.size).toBeGreaterThan(1);
     const r = (await app.inject({ url: `/api/reports?team=${team.id}&from=2026-09-14&to=2026-11-29`, headers: { cookie } })).json();
@@ -49,7 +55,12 @@ describe('fixture mode', () => {
     const future = (await app.inject({ url: `/api/weeks?team=${team.id}&weekOf=2027-03-01`, headers: { cookie } })).json();
     expect(future.sync.stale).toBe(false);
     expect(future.developers[0].lastWeek.metrics.throughput).toBe(0);
-    const statuses = new Set(rm.groups.flatMap((g: { bars: { status: string }[] }) => g.bars.map((b) => b.status)));
+    const statuses = new Set(rm.groups.flatMap((g: { items: { status: string }[] }) => g.items.map((b) => b.status)));
+    expect(rm.groups.some((g: { status: string }) => g.status === 'late')).toBe(true);
+    const cmp = (await app.inject({ url: `/api/reports?team=${team.id}&from=2026-11-02&to=2026-11-29`, headers: { cookie } })).json();
+    expect(cmp.previous).toMatchObject({ from: '2026-10-05', to: '2026-11-01' });
+    expect(cmp.outlook.length).toBeGreaterThan(0);
+    expect(r.previous).toBeNull();
     expect(statuses.has('on-track')).toBe(true);
   });
 

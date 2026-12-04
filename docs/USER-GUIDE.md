@@ -1,10 +1,10 @@
 # Development Utilization: User Guide
 
 ## What you get
-- **Week view**: for each developer, what finished last week, what is planned this week (features, bugs, chores) and when each item is expected to finish.
+- **Briefing**: one sentence on the team's week, what needs your attention, where the time went, and for each developer what they finished and what is queued with a forecast date.
+- **Roadmap**: milestones and epics with progress, a forecast finish and the gap to the due date.
+- **Reports**: an executive report for a date range with highlights, a comparison with the period before, investment by initiative and the roadmap outlook. Export as CSV or Markdown, or print.
 - **Teams**: named groups of developers, each with an availability percentage.
-- **Reports**: utilization for a date range, for executives. Export as CSV or Markdown, or print.
-- **Roadmap**: a Gantt view of planned and completed work.
 
 Metrics describe how work flows. They are not performance ratings.
 
@@ -23,15 +23,28 @@ Against GitHub: copy `.env.example` to `.env` and set `GITHUB_TOKEN` (read-only)
 
 **Fill the data.** Pages read a local cache. Click **Sync now**, or use the banner that appears when data is stale. Closed weeks stay fresh for 24 hours, the current week and open backlog for 10 minutes. Large teams take a while; progress shows in the banner.
 
-**Read the week view.** Pick a team and a week. The Flow Fingerprint shows the prior week Mon-Fri: ship, review, build or idle. Open a developer for an 8-week history. "Expected finish" always names its source: a Projects target date, a milestone due date, or a statistical forecast (low confidence under 5 samples).
+**Read the briefing.** Pick a team. The headline compares last week with the 8-week average. Each measure shows the same comparison and a 9-week trend.
 
-**Run a report.** Choose Reports, select a team and range (up to 2 years). The default is the executive summary (team rows only). Toggle to manager detail for individuals. Export with CSV or Markdown, or print the page.
+**Needs your attention** lists, most urgent first:
+- a pull request with no review after 2 working days
+- open work with no activity for 14 days
+- dated work that is forecast to miss its target date or milestone
+- a developer with 3 or more weeks of work queued
+- a week with no GitHub activity, weekend work in 2 of the last 4 weeks, one person giving half or more of the reviews, or 30% or more unplanned bug fixing
 
-**Read the roadmap.** Items group by milestone, then `epic:` or `roadmap:` label, then repo. Status is done, on track, at risk (expected finish after milestone due date) or unscheduled.
+**Where last week went** splits developer-days by features, bugs, chores and code review, and by milestone or epic. Work with neither shows as "No initiative".
+
+**Up next** is each developer's queue, in order: in progress first, then priority label, then oldest. Dates come from the queue: the third item finishes after three items' worth of time at that developer's 8-week pace. The second date is the slow-week case. An item with a Projects target date or a milestone due date shows On track, At risk (the slow case passes the date) or Off track (the likely date passes it, or the date is already gone). Open a developer for the full queue, last week's items and an 8-week history.
+
+**Read the roadmap.** Initiatives are milestones, then `epic:` or `roadmap:` labels. An initiative finishes when its last open item does. The bar runs to the likely finish, the pale part to the slow case, the diamond is the due date. Open work that nobody on the team owns is Unscheduled. Work with no milestone or epic is listed by repository under "Outside any initiative".
+
+**Run a report.** Choose Reports, select a team and a period (4, 8 or 12 weeks, or any range up to 2 years). The report compares with the equal period before it when that period is synced; Sync now fetches it. Toggle Manager detail for per-developer rows. Export with CSV or Markdown, or print the page.
 
 ## Reading the numbers
 - Weeks run Monday to Sunday, UTC.
-- Utilization = active weekdays / (working days x availability). Weekend activity shows a marker and is not counted.
+- A working day is active when the developer has a pull request in flight (opened, not yet merged, for up to 14 days), closes an issue or gives a review. Utilization = active days / (working days x availability). Weekend activity shows a marker and is not counted.
+- An active day is split evenly across the developer's pull requests in flight. Each review takes a quarter of the day, up to half.
+- Pace = items finished per week over the last 8 weeks. With under 3 finished items the team average is used and the forecast is marked rough.
 - Developers with design or on-call work can look under-used. Adjust availability.
 - Warnings in the banner name logins whose data failed to sync. A "truncated" notice means a week had over 1000 search results.
 

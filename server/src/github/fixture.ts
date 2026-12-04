@@ -241,13 +241,14 @@ export class FixtureSource implements GitHubSource {
         title,
         labels: [...labels, ...extra],
         createdAt,
-        updatedAt: createdAt,
+        // Most open work was touched this week; the oldest item has been left alone since it was opened.
+        updatedAt: i === n - 1 ? createdAt : new Date(Math.max(Date.parse(createdAt), now.getTime() - (1 + (i % 3)) * 86_400_000)).toISOString(),
         state: 'open',
-        events: [{ at: createdAt, actor: login, type: 'authored' }],
+        events: [{ at: createdAt, actor: login, type: 'authored' }, ...(isPr && i === 3 && i !== n - 1 ? [{ at: new Date(Date.parse(createdAt) + 6 * 3_600_000).toISOString(), actor: ALL_LOGINS[(ALL_LOGINS.indexOf(login) + 1) % ALL_LOGINS.length] as string, type: 'reviewed' as const }] : [])],
         ...(i === 0 ? { projectStatus: 'in_progress' } : {}),
         ...(i === 1 ? { hasOpenLinkedPr: true, draft: true } : {}),
         ...(i === 2 ? { targetDate: isoDate(addDays(now, 9)), milestone: MILESTONES[1] as { title: string; dueOn: string } } : {}),
-        ...(i === 3 ? { milestone: MILESTONES[i % 2] as { title: string; dueOn: string } } : {}),
+        ...(i === 3 ? { milestone: MILESTONES[n % 2] as { title: string; dueOn: string } } : {}),
       });
     });
   }

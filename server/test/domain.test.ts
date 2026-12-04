@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { deriveWorkType } from '@dev-util/shared';
-import { forecastFinish } from '../src/domain/forecast.js';
+import { allocate } from '../src/domain/allocation.js';
+import { forecastQueue, paceFor } from '../src/domain/forecast.js';
+import { liveSignals, weekSignals } from '../src/domain/insights.js';
+import { teamPlans } from '../src/domain/team.js';
 import { buildFingerprint, carryOver, computeMetrics, isUnplanned, openEntering, percentile } from '../src/domain/metrics.js';
 import { buildPlan, lastWeekItems } from '../src/domain/plan.js';
 import { addWorkingDays, weekdaysInRange, weekStart } from '../src/domain/weeks.js';
@@ -75,8 +78,9 @@ describe('computeMetrics', () => {
     expect(m.timeToFirstReviewHours).toBe(4);
     expect(m.unplannedShare).toBe(0.5);
     expect(m.focusScore).toBe(0);
-    expect(m.activeWeekdays).toBe(4);
-    expect(m.utilizationPct).toBe(80);
+    // Mon-Tue on item 1, Wed-Fri on item 2: every weekday has a pull request in flight.
+    expect(m.activeWeekdays).toBe(5);
+    expect(m.utilizationPct).toBe(100);
   });
   it('has no loc or commit metric', () => {
     expect(Object.keys(m).join(',')).not.toMatch(/loc|commit/i);
@@ -89,7 +93,7 @@ describe('computeMetrics', () => {
     expect(Number.isNaN(z.utilizationPct)).toBe(false);
   });
   it('excludes weekend events from utilization', () => {
-    const sat = pr({ id: 's', events: [{ at: '2026-11-28T10:00:00Z', actor: 'z', type: 'authored' }], author: 'z', assignees: [] });
+    const sat = pr({ id: 's', createdAt: '2026-11-28T09:00:00Z', mergedAt: '2026-11-28T10:00:00Z', events: [{ at: '2026-11-28T10:00:00Z', actor: 'z', type: 'authored' }], author: 'z', assignees: [] });
     expect(computeMetrics([sat], 'z', { from: P, to: W }).activeWeekdays).toBe(0);
   });
   it('empty data gives zeros', () => {
@@ -156,22 +160,91 @@ describe('plan', () => {
   });
 });
 
-describe('forecastFinish', () => {
+describe('forecastQueue', () => {
   const today = d('2026-12-02T00:00:00Z');
-  const open = pr({ id: 'o', state: 'open', mergedAt: undefined });
-  it('precedence: target field, milestone, forecast', () => {
-    expect(forecastFinish({ ...open, targetDate: '2026-12-20', milestone: { title: 'm', dueOn: '2027-01-01' } }, { own: [], team: [] }, today).source).toBe('target-field');
-    expect(forecastFinish({ ...open, milestone: { title: 'm', dueOn: '2027-01-01T00:00:00Z' } }, { own: [], team: [] }, today)).toMatchObject({ source: 'milestone', date: '2027-01-01' });
-    expect(forecastFinish(open, { own: [1, 2, 3, 4, 5], team: [] }, today).source).toBe('forecast');
+  const open = (id: string, over = {}) => pr({ id, state: 'open', mergedAt: undefined, ...over });
+  it('pace: team average and low confidence under 3 finished items, own average otherwise', () => {
+    expect(paceFor([0, 1, 0, 0, 0, 0, 0, 1], 2)).toMatchObject({ perWeek: 2, confidence: 'low' });
+    expect(paceFor([2, 2, 2, 2, 2, 2, 2, 2], 9)).toMatchObject({ perWeek: 2, slowPerWeek: 2, confidence: 'high' });
+    expect(paceFor([0, 0, 0, 0, 1, 1, 2, 2], 9).confidence).toBe('medium');
+    expect(paceFor([], 0).perWeek).toBeGreaterThan(0);
   });
-  it('low confidence under 5 samples, P85 >= P50, team fallback, 3-working-day default', () => {
-    const few = forecastFinish(open, { own: [1, 2], team: [] }, today);
-    expect(few.confidence).toBe('low');
-    const many = forecastFinish(open, { own: [1, 2, 3, 4, 5, 9], team: [] }, today);
-    expect(many.confidence).toBe('medium');
-    expect((many.p85 ?? '') >= many.date).toBe(true);
-    expect(forecastFinish(open, { own: [], team: [2] }, today).date).toBe('2026-12-04');
-    expect(forecastFinish(open, { own: [], team: [] }, today)).toMatchObject({ date: '2026-12-07', confidence: 'low' });
+  it('pushes each queued item out by one more item of time, skipping weekends', () => {
+    const f = forecastQueue([open('a'), open('b'), open('c')], { perWeek: 2.5, slowPerWeek: 1.25, confidence: 'high' }, today);
+    expect(f.map((x) => x.date)).toEqual(['2026-12-04', '2026-12-08', '2026-12-10']);
+    expect(f.map((x) => x.queuePosition)).toEqual([1, 2, 3]);
+    expect(f.every((x) => x.p85 >= x.date)).toBe(true);
+    expect(f[0]?.status).toBe('no-due-date');
+  });
+  it('compares the forecast with the target date, then the milestone', () => {
+    const pace = { perWeek: 5, slowPerWeek: 1, confidence: 'high' as const };
+    const [ok, risk, late, overdue] = forecastQueue(
+      [
+        open('ok', { targetDate: '2026-12-31', milestone: { title: 'm', dueOn: '2026-12-01' } }),
+        open('risk', { milestone: { title: 'm', dueOn: '2026-12-05T00:00:00Z' } }),
+        open('late', { targetDate: '2026-12-04' }),
+        open('over', { targetDate: '2026-11-30' }),
+      ],
+      pace,
+      today,
+    );
+    expect(ok).toMatchObject({ status: 'on-track', due: { source: 'target-field', date: '2026-12-31' } });
+    expect(risk).toMatchObject({ status: 'at-risk', due: { source: 'milestone', date: '2026-12-05' } });
+    expect(late?.status).toBe('late');
+    expect(overdue?.status).toBe('late');
+  });
+});
+
+describe('allocation', () => {
+  const r = { from: P, to: W };
+  it('splits a day across work in flight and gives reviews a quarter day', () => {
+    const own = pr({ id: 'o', workType: 'bug', createdAt: '2026-11-23T09:00:00Z', mergedAt: '2026-11-23T17:00:00Z', milestone: { title: 'GA' } });
+    const reviewed = pr({ id: 'r', author: 'b', assignees: ['b'], events: [{ at: '2026-11-23T12:00:00Z', actor: 'a', type: 'reviewed' }, { at: '2026-11-25T12:00:00Z', actor: 'a', type: 'reviewed' }] });
+    const a = allocate([own, reviewed], 'a', r);
+    expect(a.trackedDays).toBe(2);
+    expect(a.availableDays).toBe(5);
+    expect(a.byType).toEqual({ feature: 0, bug: 0.75, chore: 0, review: 1.25 });
+    expect(a.byInitiative[0]).toMatchObject({ key: 'o/r', kind: 'repo', days: 1.25 });
+    expect(a.byInitiative[1]).toMatchObject({ key: 'GA', kind: 'milestone', days: 0.75 });
+  });
+  it('caps a long-lived pull request and never credits a part-timer beyond their days', () => {
+    const long = pr({ id: 'l', createdAt: '2026-09-01T09:00:00Z', mergedAt: '2026-11-27T17:00:00Z' });
+    expect(allocate([long], 'a', { from: new Date('2026-11-02T00:00:00Z'), to: W }).trackedDays).toBe(11);
+    const half = allocate([long], 'a', r, { availabilityPct: 50 });
+    expect(half).toMatchObject({ availableDays: 2.5, trackedDays: 2.5 });
+    expect(half.byType.feature).toBe(2.5);
+  });
+});
+
+describe('signals', () => {
+  const now = d('2026-12-02T12:00:00Z');
+  const history = Array.from({ length: 8 }, (_, k) => pr({ id: `h${k}`, createdAt: '2026-11-10T10:00:00Z', mergedAt: '2026-11-11T10:00:00Z' }));
+  const open = (id: string, over = {}) => pr({ id, state: 'open', mergedAt: undefined, createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z', firstReviewAt: '2026-12-01T12:00:00Z', events: [], ...over });
+  it('flags unreviewed pull requests, stale work and dated work that will slip, one line per item', () => {
+    const items = [
+      ...history,
+      open('waiting', { createdAt: '2026-11-25T10:00:00Z', firstReviewAt: undefined }),
+      open('stale', { updatedAt: '2026-11-01T10:00:00Z' }),
+      open('slip', { targetDate: '2026-12-03', updatedAt: '2026-11-01T10:00:00Z' }),
+      open('fine'),
+      open('draft', { draft: true, firstReviewAt: undefined, createdAt: '2026-11-20T10:00:00Z' }),
+    ];
+    const got = liveSignals(teamPlans(items, ['a'], now), now);
+    const kind = (id: string) => got.filter((x) => x.item?.ref === 'o/r#1' && x.id.endsWith(id)).map((x) => x.kind);
+    expect(kind(':waiting')).toEqual(['review-wait']);
+    expect(kind(':stale')).toEqual(['stale']);
+    expect(kind(':slip')).toEqual(['late']);
+    expect(kind(':fine')).toEqual([]);
+    expect(kind(':draft')).toEqual([]);
+    expect(got.find((x) => x.kind === 'overloaded')?.login).toBe('a');
+  });
+  it('flags a quiet week, review concentration and a high share of unplanned bugs', () => {
+    const r = { from: P, to: W };
+    const all = new Map([['a', 100], ['b', 100], ['c', 100]]);
+    const rev = (id: string) => pr({ id, author: 'b', assignees: ['b'], workType: 'bug', events: [{ at: '2026-11-24T08:00:00Z', actor: 'b', type: 'authored' }, { at: '2026-11-24T12:00:00Z', actor: 'a', type: 'reviewed' }, { at: '2026-11-24T10:00:00Z', actor: 'b', type: 'merged' }] });
+    const got = weekSignals(['1', '2', '3', '4', '5', '6'].map(rev), ['a', 'b', 'c'], r, all).map((x) => `${x.kind}:${x.login ?? ''}`);
+    expect(got).toEqual(expect.arrayContaining(['quiet:c', 'review-concentration:a', 'unplanned:']));
+    expect(got).not.toContain('quiet:a');
   });
 });
 
@@ -188,16 +261,5 @@ describe('remediation', () => {
     const bug = pr({ id: 'b#1', workType: 'bug', createdAt: '2026-11-17T10:00:00Z', mergedAt: '2026-12-01T10:00:00Z' });
     expect(isUnplanned(bug, { from: new Date('2026-11-16T00:00:00Z'), to: new Date('2026-12-07T00:00:00Z') })).toBe(false);
     expect(isUnplanned({ ...bug, mergedAt: '2026-11-19T10:00:00Z' }, { from: new Date('2026-11-16T00:00:00Z'), to: new Date('2026-12-07T00:00:00Z') })).toBe(true);
-  });
-});
-
-describe('samplesFor and open reconciliation', () => {
-  it('excludes bot and non-team authors from team samples', async () => {
-    const { samplesFor } = await import('../src/routes/weeks.js');
-    const now = new Date('2026-12-02T00:00:00Z');
-    const m = (id: string, author: string) => pr({ id, author, createdAt: '2026-11-20T00:00:00Z', mergedAt: '2026-11-22T00:00:00Z', closedAt: '2026-11-22T00:00:00Z', state: 'merged' });
-    const s = samplesFor([m('a#1', 'ada'), m('a#2', 'dependabot[bot]'), m('a#3', 'outsider')], 'ada', now, new Set(['ada']));
-    expect(s.team).toHaveLength(1);
-    expect(s.own).toHaveLength(1);
   });
 });
