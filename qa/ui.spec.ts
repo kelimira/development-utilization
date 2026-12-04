@@ -53,35 +53,27 @@ test('login screen', async ({ page }) => {
 test.describe('session', () => {
 test.use({ storageState: STATE });
 
-test('week view, drawer and fingerprint', async ({ page }) => {
+test('briefing: headline, attention list, allocation, developer rows and drawer', async ({ page }) => {
   await open(page);
-  const table = page.getByTestId('week-table');
-  await expect(table).toBeVisible();
-  await expect(page.getByText('Weeks run Mon-Sun UTC')).toBeVisible();
+  await expect(page.getByTestId('week-headline')).toContainText(/Platform finished \d+ items last week/);
   // Browser runs in America/New_York: the Monday must still render as its UTC date.
-  await expect(page.getByText(/Week of\s*Nov 30/)).toBeVisible();
-  await expect(table.getByText('feature').first()).toBeVisible();
-  await expect(table.getByText('bug').first()).toBeVisible();
+  await expect(page.getByTestId('week-label')).toContainText('week of Nov 30');
+  await expect(page.getByTestId('week-kpis').getByTestId('kpi')).toHaveCount(5);
+  const signals = page.getByTestId('signals').first();
+  await expect(signals.getByText('Act now').first()).toBeVisible();
+  await expect(signals.getByRole('link').first()).toHaveAttribute('href', /^https:\/\/github\.com\//);
+  await expect(page.getByTestId('allocation-bar').first()).toHaveText(/Features\s*\d+%/);
+  const rows = page.getByTestId('developer-row');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.first()).toContainText(/Finished \d+ items/);
+  await expect(rows.first().getByText('feature').first()).toBeVisible();
+  await expect(page.getByTestId('week-table').getByText(/On track|At risk|Off track/).first()).toBeVisible();
   await noAxe(page);
-  await table.screenshot({ path: shot('week-view') });
+  await page.screenshot({ path: shot('week-view'), fullPage: true });
 
   const fp = page.getByTestId('flow-fingerprint').first();
-  await expect(fp).toHaveAttribute('aria-label', /shipped|idle/);
-  const bg = await fp.locator('.fp-cell').first().evaluate((el) => getComputedStyle(el).backgroundColor);
-  const tokens = await page.evaluate(() => {
-    const probe = document.createElement('span');
-    return ['--success', '--info', '--warning', '--bg-3'].map((v) => {
-      probe.style.backgroundColor = `var(${v})`;
-      document.body.append(probe);
-      const c = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      return c;
-    });
-  });
-  expect(tokens).toContain(bg);
+  await expect(fp).toHaveAttribute('aria-label', /shipped|building|idle/);
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--success').trim())).not.toBe('');
-  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.sk-card') as Element).borderTopWidth)).not.toBe('0px');
-  await fp.screenshot({ path: shot('flow-fingerprint') });
 
   await page.getByRole('button', { name: /Open details for/ }).first().click();
   const drawer = page.getByTestId('developer-drawer');
@@ -89,13 +81,25 @@ test('week view, drawer and fingerprint', async ({ page }) => {
   await expect(drawer.getByTestId('fingerprint-history')).toBeVisible();
   await noAxe(page);
   await drawer.screenshot({ path: shot('developer-drawer') });
-  await drawer.getByRole('tab', { name: /This week/ }).click();
-  await expect(drawer.getByTestId('plan-list')).toContainText(/forecast|milestone|target-field/);
+  await drawer.getByRole('tab', { name: /Queue/ }).click();
+  await expect(drawer.getByTestId('plan-list').getByTestId('finish').first()).toContainText(/Dec \d+/);
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
+  await rows.last().getByRole('button', { name: /flag/ }).click();
+  await expect(drawer.getByTestId('signals')).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
-test('plan rows keep the forecast pill beside the item title', async ({ page }) => {
+test('previous week drops live signals and next week is disabled on the current week', async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole('button', { name: 'Next week' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Previous week' }).click();
+  await expect(page.getByTestId('week-label')).toContainText('week of Nov 23');
+  await expect(page.getByTestId('week-headline')).toContainText('in the week of Nov 16');
+  await expect(page.getByRole('heading', { name: /Flagged for that week/ })).toBeVisible();
+});
+
+test('plan rows keep the forecast beside the item title', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await open(page);
   const rows = page.getByTestId('week-table').locator('.plan-row');
@@ -103,25 +107,22 @@ test('plan rows keep the forecast pill beside the item title', async ({ page }) 
   // Real GitHub titles are long; the fixture's are not. Lengthen them so the row must wrap.
   await rows.evaluateAll((els) =>
     els.forEach((el) => {
-      const t = el.firstElementChild;
-      if (t) t.append(' and a very long item title that keeps going '.repeat(4));
+      const t = el.querySelector('.item-link');
+      if (t) t.prepend(' and a very long item title that keeps going '.repeat(4));
     }),
   );
   const n = await rows.count();
   let checked = 0;
   for (let i = 0; i < n; i++) {
     const row = rows.nth(i);
-    if ((await row.locator(':scope > *').count()) < 2) continue;
     const title = await row.locator(':scope > *').first().boundingBox();
     const pill = await row.locator(':scope > *').last().boundingBox();
     if (!title || !pill) continue;
-    // Pill must start to the right of the title block, not wrap above or below it.
-    expect(pill.x, `row ${i}`).toBeGreaterThanOrEqual(title.x + 1);
-    expect(pill.y + pill.height / 2, `row ${i}`).toBeGreaterThanOrEqual(title.y);
-    expect(pill.y + pill.height / 2, `row ${i}`).toBeLessThanOrEqual(title.y + title.height);
+    expect(pill.x, `row ${i}`).toBeGreaterThanOrEqual(title.x + title.width - 1);
     checked++;
   }
   expect(checked).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.getByTestId('week-table').screenshot({ path: shot('plan-row-pill') });
 });
 
@@ -141,32 +142,49 @@ test('teams editor and empty state', async ({ page, browser }) => {
   await empty.close();
 });
 
-test('report, manager detail, print and exports', async ({ page }) => {
+test('report: narrative, comparison, charts, outlook, manager detail, print and exports', async ({ page }) => {
   await open(page);
   await nav(page, 'Reports').click();
   const report = page.getByTestId('report');
   await expect(report).toBeVisible();
-  await expect(page.getByText(/Sep 7/).first()).toBeVisible();
-  await expect(page.getByText(/Nov 29/).first()).toBeVisible();
+  await expect(report.getByText(/Nov 2, 2026 to Nov 29, 2026/)).toBeVisible();
+  await expect(report.getByText(/Compared with the Oct 5 to Nov 1 period/)).toBeVisible();
+  await expect(report.getByTestId('highlights').locator('li').first()).toContainText(/than the previous period|level with/);
+  await expect(report.getByTestId('weekly-columns').locator('.col')).toHaveCount(4);
+  await expect(report.getByTestId('outlook')).toContainText('Compliance audit');
+  await expect(report.getByTestId('initiative-table')).toBeVisible();
   await expect(page.getByTestId('individuals')).toHaveCount(0);
   await noAxe(page);
-  await report.screenshot({ path: shot('report') });
+  await page.screenshot({ path: shot('report'), fullPage: true });
+  await page.getByRole('button', { name: 'Last 12 weeks' }).click();
+  await expect(report.getByText(/No comparison/)).toBeVisible();
+  await expect(report.getByTestId('weekly-columns').locator('.col')).toHaveCount(12);
   await page.getByRole('button', { name: 'Manager detail' }).click();
   await expect(page.getByTestId('individuals')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Download CSV' })).toHaveAttribute('href', /format=csv/);
   await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
   await page.screenshot({ path: shot('report-print'), fullPage: true });
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await expect(page.locator('html')).toHaveClass(/dark/);
 });
 
-test('roadmap gantt', async ({ page }) => {
+test('roadmap: initiatives with forecast, slip and open items', async ({ page }) => {
   await open(page);
   await nav(page, 'Roadmap').click();
   const g = page.getByTestId('gantt');
   await expect(g).toBeVisible();
+  await expect(page.getByTestId('roadmap-headline')).toContainText('forecast to miss');
+  const audit = g.getByTestId('roadmap-group').filter({ hasText: 'Compliance audit' });
+  await expect(audit).toContainText('Off track');
+  await expect(audit).toContainText(/\d+ days after the due date/);
+  await expect(audit).toContainText(/\d+ of \d+ done/);
   await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
-  for (const status of ['Done', 'On track', 'At risk', 'Unscheduled']) await expect(g.getByText(status, { exact: true }).first()).toBeVisible();
+  for (const status of ['Done', 'On track', 'At risk', 'Off track']) await expect(g.getByText(status, { exact: true }).first()).toBeVisible();
+  await expect(g.getByRole('heading', { name: /Outside any initiative/ })).toBeVisible();
   await noAxe(page);
-  await g.screenshot({ path: shot('roadmap') });
+  await page.screenshot({ path: shot('roadmap'), fullPage: true });
 });
 
 test('error states for 502 and 500 with retry', async ({ page }) => {
@@ -174,7 +192,7 @@ test('error states for 502 and 500 with retry', async ({ page }) => {
   for (const status of [502, 500]) {
     await page.route('**/api/weeks**', (r) => r.fulfill({ status, contentType: 'application/json', body: '{"error":"x"}' }));
     await nav(page, 'Reports').click();
-    await nav(page, 'Week').click();
+    await nav(page, 'Briefing').click();
     await expect(page.getByRole('alert')).toContainText('could not be loaded');
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     if (status === 502) await page.screenshot({ path: shot('error-state') });
@@ -190,7 +208,7 @@ test('stale sync banner triggers a sync', async ({ page }) => {
     await r.fulfill({ response: res, json: { ...body, sync: { lastSyncedAt: '2026-11-01T00:00:00Z', stale: true } } });
   });
   await nav(page, 'Reports').click();
-  await nav(page, 'Week').click();
+  await nav(page, 'Briefing').click();
   const banner = page.getByTestId('sync-banner');
   await expect(banner).toContainText('Data is out of date');
   await banner.screenshot({ path: shot('stale-sync') });
@@ -205,6 +223,11 @@ test('mobile 390px layout has no horizontal overflow or a11y violations', async 
   await open(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await noAxe(page);
+  for (const tab of ['Roadmap', 'Reports']) {
+    await nav(page, tab).click();
+    await expect(page.locator('.headline')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), tab).toBe(true);
+  }
 });
 
 test('no unexpected console errors', () => {

@@ -66,7 +66,17 @@ export type Envelope = {
 export type DayKind = 'ship' | 'review' | 'build' | 'idle';
 export type Day = { day: string; kind: DayKind; counts: { ship: number; review: number; build: number } };
 export type Confidence = 'low' | 'medium' | 'high';
-export type ExpectedFinish = { date: string; p85?: string; source: 'target-field' | 'milestone' | 'forecast'; confidence: Confidence };
+export type FinishStatus = 'on-track' | 'at-risk' | 'late' | 'no-due-date';
+/** Queue-aware forecast: where the item sits in its owner's queue and how fast that owner finishes work. */
+export type ExpectedFinish = {
+  date: string;
+  p85: string;
+  confidence: Confidence;
+  queuePosition: number;
+  pacePerWeek: number;
+  due?: { date: string; source: 'target-field' | 'milestone' };
+  status: FinishStatus;
+};
 export type Metrics = {
   throughput: number;
   cycleP50: number | null;
@@ -79,37 +89,109 @@ export type Metrics = {
   activeWeekdays: number;
   utilizationPct: number;
 };
+
+export type InitiativeKind = 'milestone' | 'epic' | 'repo';
+export type InitiativeRef = { key: string; kind: InitiativeKind };
+export type AllocationType = 'feature' | 'bug' | 'chore' | 'review';
+/** Developer-days attributed from GitHub activity. One working day is split across what was in flight that day. */
+export type Allocation = {
+  availableDays: number;
+  trackedDays: number;
+  byType: Record<AllocationType, number>;
+  byInitiative: (InitiativeRef & { days: number })[];
+};
+
+export type SignalKind = 'review-wait' | 'stale' | 'late' | 'at-risk' | 'overloaded' | 'quiet' | 'review-concentration' | 'weekend' | 'unplanned';
+export type Severity = 'high' | 'medium' | 'low';
+export type Signal = {
+  id: string;
+  kind: SignalKind;
+  severity: Severity;
+  title: string;
+  detail: string;
+  login?: string;
+  item?: { ref: string; title: string; url: string };
+};
+
+/** A value for the viewed week, the average of the 8 weeks before it, and the 9-point series (oldest first). */
+export type Trend = { current: number | null; baseline: number | null; series: (number | null)[] };
+export type Breakdown = { feature: number; bug: number; chore: number };
+export type Load = { queued: number; pacePerWeek: number; weeksOfWork: number; confidence: Confidence };
+
 export type DeveloperWeek = {
   login: string;
+  availabilityPct: number;
+  narrative: string;
   lastWeek: { completed: WorkItem[]; inProgress: WorkItem[]; reviews: WorkItem[]; metrics: Metrics };
   thisWeek: { item: WorkItem; expectedFinish: ExpectedFinish }[];
+  load: Load;
+  shippedTrend: number[];
+  allocation: Allocation;
   fingerprint: Day[];
   fingerprintHistory: Day[][];
   weekendActivity: boolean;
+  signals: Signal[];
 };
-export type WeekView = Envelope & { weekStart: string; developers: DeveloperWeek[] };
+export type WeekKpis = { shipped: Trend; utilization: Trend; cycleP50: Trend; reviewHours: Trend; unplannedShare: Trend };
+export type WeekView = Envelope & {
+  weekStart: string;
+  team: string;
+  /** True when the viewed week is the current one, so open-work signals describe today. */
+  live: boolean;
+  headline: string;
+  breakdown: Breakdown;
+  kpis: WeekKpis;
+  allocation: Allocation;
+  signals: Signal[];
+  developers: DeveloperWeek[];
+};
 
-export type ReportWeekRow = { weekStart: string; utilizationPct: number; throughput: number; cycleP50: number | null; unplannedShare: number };
+export type ReportWeekRow = { weekStart: string; utilizationPct: number; throughput: number; cycleP50: number | null; unplannedShare: number; breakdown: Breakdown };
+export type ReportTotals = { utilizationPct: number; throughput: number; cycleP50: number | null; cycleP85: number | null; unplannedShare: number; reviewHours: number | null };
+export type ReportInitiative = InitiativeRef & { shipped: number; breakdown: Breakdown; days: number };
+export type Outlook = InitiativeRef & { dueOn?: string; forecast: string | null; status: RoadmapStatus; done: number; total: number; slipDays: number | null };
 export type Report = Envelope & {
   team: string;
   from: string;
   to: string;
-  summary: {
-    utilizationPct: number;
-    throughput: number;
-    cycleP50: number | null;
-    cycleP85: number | null;
-    unplannedShare: number;
-    breakdown: { feature: number; bug: number; chore: number };
-    headline: string;
-  };
+  summary: ReportTotals & { breakdown: Breakdown; headline: string };
+  /** The equal-length period just before `from`; null when it is not fully synced. */
+  previous: (ReportTotals & { from: string; to: string }) | null;
+  highlights: string[];
+  allocation: Allocation;
+  initiatives: ReportInitiative[];
+  outlook: Outlook[];
+  risks: Signal[];
   weeks: ReportWeekRow[];
-  individuals?: { login: string; metrics: Metrics }[];
+  individuals?: { login: string; metrics: Metrics; allocation: Allocation }[];
 };
 
-export type RoadmapStatus = 'done' | 'on-track' | 'at-risk' | 'unscheduled';
-export type RoadmapBar = { id: string; title: string; url: string; start: string; finish: string | null; status: RoadmapStatus };
-export type RoadmapGroup = { key: string; kind: 'milestone' | 'epic' | 'repo'; dueOn?: string; bars: RoadmapBar[]; status: RoadmapStatus; start: string; finish: string | null };
-export type Roadmap = Envelope & { from: string; to: string; horizonWeeks: number; groups: RoadmapGroup[] };
+export type RoadmapStatus = 'done' | 'on-track' | 'at-risk' | 'late' | 'unscheduled';
+export type RoadmapItem = {
+  id: string;
+  ref: string;
+  title: string;
+  url: string;
+  owner: string | null;
+  workType: WorkItem['workType'];
+  start: string;
+  finish: string | null;
+  p85?: string;
+  status: RoadmapStatus;
+};
+export type RoadmapGroup = InitiativeRef & {
+  dueOn?: string;
+  total: number;
+  done: number;
+  progressPct: number;
+  start: string;
+  forecast: string | null;
+  forecastP85: string | null;
+  slipDays: number | null;
+  status: RoadmapStatus;
+  owners: string[];
+  items: RoadmapItem[];
+};
+export type Roadmap = Envelope & { from: string; to: string; today: string; horizonWeeks: number; headline: string; groups: RoadmapGroup[] };
 
 export type SyncStatus = Envelope & { status: 'running' | 'done' | 'failed' };

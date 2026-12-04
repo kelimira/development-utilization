@@ -4,8 +4,11 @@ import { rangeSchema } from '@dev-util/shared';
 import type { Report } from '@dev-util/shared';
 import { envelope, requiredKeys } from '../context.js';
 import type { Ctx } from '../context.js';
+import { liveSignals, sortSignals } from '../domain/insights.js';
 import { isBot } from '../domain/metrics.js';
-import { addDays, parseDate, weekStarts } from '../domain/weeks.js';
+import { buildRoadmap, outlookOf } from '../domain/roadmap.js';
+import { teamPlans } from '../domain/team.js';
+import { addDays, addWeeks, isoDate, parseDate, weekStart, weekStarts } from '../domain/weeks.js';
 import { buildReport } from '../domain/report.js';
 import { reportCsv, safeFilename, toMarkdown } from '../domain/export.js';
 
@@ -27,7 +30,19 @@ export function reportRoutes(app: FastifyInstance, ctx: Ctx): void {
     const to = addDays(parseDate(range.to), 1);
     const members = team.members.filter((m) => !isBot(m.login));
     const logins = members.map((m) => m.login);
-    const base = buildReport(team.name, members, ctx.store.itemsFor(logins), { from, to }, ctx.config.holidays, q.summary === '1');
+    const items = ctx.store.itemsFor(logins);
+    const now = ctx.now();
+    // Compare with the equal-length period just before, but only when every week of it has been synced.
+    const prevRange = { from: new Date(from.getTime() - (to.getTime() - from.getTime())), to: from };
+    const prevKeys = weekStarts(prevRange.from, prevRange.to).map(isoDate);
+    const covered = logins.length > 0 && logins.every((l) => {
+      const cov = ctx.store.coverage(l);
+      return prevKeys.every((k) => cov.has(k));
+    });
+    const plans = teamPlans(items, logins, now);
+    const roadmap = buildRoadmap(items.filter((i) => logins.includes(i.author) || i.assignees.some((a) => logins.includes(a))), plans, weekStart(now), addWeeks(weekStart(now), 12), 12, now);
+    const risks = sortSignals(liveSignals(plans, now)).filter((s) => s.severity === 'high').slice(0, 8);
+    const base = buildReport(team.name, members, items, { from, to }, ctx.config.holidays, q.summary === '1', { ...(covered ? { previous: prevRange } : {}), outlook: outlookOf(roadmap.groups), risks });
     const report: Report = { ...envelope(ctx, team.id, logins, requiredKeys(weekStarts(from, to), false)), ...base };
     const name = `${safeFilename(team.name)}-${range.from}-${range.to}`;
     if (q.format === 'csv') return reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="${name}.csv"`).send(reportCsv(report));
